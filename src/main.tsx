@@ -22,6 +22,8 @@ type Brief = {
   outcome: string;
   scope: string;
   check: string;
+  staysSame?: string;
+  live?: boolean;
 };
 type Conversation = {
   id: string;
@@ -29,17 +31,25 @@ type Conversation = {
   messages: Message[];
   draft: string;
   selectedBriefId: string | null;
-  brief: Brief;
+  briefs: Brief[];
+  busy?: boolean;
+  error?: string;
 };
 
+type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
+declare global {
+  interface Window { localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> } }
+}
+
 const initialConversations: Conversation[] = [
+  { id: "live", title: "Live PM", messages: [], draft: "", selectedBriefId: null, briefs: [] },
   {
     id: "bookmarks",
     title: "Bookmark sorting",
     messages: [],
     draft: "",
     selectedBriefId: null,
-    brief: {
+    briefs: [{
       id: "bookmark-brief",
       title: "Sort bookmarks",
       outcome: "Make bookmarks easier to find.",
@@ -47,7 +57,7 @@ const initialConversations: Conversation[] = [
         "Add a title A–Z sort option. Keep newest first as the default and preserve search and filters.",
       check:
         "Verify both sort orders and confirm search and filters still work.",
-    },
+    }],
   },
   {
     id: "notes",
@@ -55,7 +65,7 @@ const initialConversations: Conversation[] = [
     messages: [],
     draft: "",
     selectedBriefId: null,
-    brief: {
+    briefs: [{
       id: "notes-brief",
       title: "Search notes",
       outcome: "Help people find a note quickly.",
@@ -63,7 +73,7 @@ const initialConversations: Conversation[] = [
         "Add a text search for note titles. Keep existing notes and their order unchanged.",
       check:
         "Verify matching titles appear and clearing the search restores the list.",
-    },
+    }],
   },
 ];
 
@@ -104,7 +114,7 @@ function Navigation({
       </div>
       <nav
         className="nav-section conversations"
-        aria-label="Sample conversations"
+        aria-label="Conversations"
       >
         <div className="section-label">RECENT</div>
         {conversations.map((conversation) => (
@@ -136,11 +146,15 @@ function Chat({
   onDraftChange,
   onSend,
   onOpenBrief,
+  onRetry,
+  onStartFresh,
 }: {
   conversation: Conversation;
   onDraftChange: (draft: string) => void;
   onSend: () => void;
   onOpenBrief: (id: string) => void;
+  onRetry: () => void;
+  onStartFresh: () => void;
 }) {
   const timeline = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -159,9 +173,12 @@ function Chat({
           <div className="eyebrow">CONVERSATION</div>
           <h1 id="chat-title">{conversation.title}</h1>
         </div>
-        <span className="status">
-          <span /> Scripted session
-        </span>
+        <div className="chat-header-actions">
+          <span className="status">
+            <span /> {conversation.id === "live" ? "Local Ollama · qwen3.5:4b" : "Scripted sample"}
+          </span>
+          {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
+        </div>
       </header>
       <div className="chat-body">
         <div
@@ -189,7 +206,7 @@ function Chat({
               <div className="message-content">
                 <div className="message-heading">
                   <strong>{message.role === "you" ? "You" : "PM"}</strong>
-                  {message.role === "pm" && <span>Scripted reply</span>}
+                  {message.role === "pm" && <span>{conversation.id === "live" ? "Local model" : "Scripted reply"}</span>}
                 </div>
                 <p>{message.text}</p>
                 {message.briefId && (
@@ -204,6 +221,8 @@ function Chat({
               </div>
             </article>
           ))}
+          {conversation.busy && <p role="status">Local PM is thinking…</p>}
+          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" onClick={onRetry}>Retry</button></div>}
         </div>
         <div className="composer-wrap">
           <form className="composer" onSubmit={submit}>
@@ -211,6 +230,7 @@ function Chat({
             <textarea
               id="message"
               rows={3}
+              maxLength={4000}
               placeholder="Describe what you’d like to work on…"
               value={conversation.draft}
               onChange={(event) => onDraftChange(event.target.value)}
@@ -219,7 +239,7 @@ function Chat({
               <span>Start with an idea, big or small</span>
               <button
                 type="submit"
-                disabled={!conversation.draft.trim()}
+                disabled={!conversation.draft.trim() || conversation.busy || !!conversation.error}
                 aria-label="Send message"
               >
                 <ArrowUp size={18} />
@@ -247,12 +267,12 @@ function Canvas({ brief }: { brief: Brief | undefined }) {
       </header>
       {brief ? (
         <div className="canvas-brief">
-          <div className="eyebrow">SAMPLE SCOPE BRIEF</div>
+          <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
           <h3>{brief.title}</h3>
-          <h4>Outcome</h4>
-          <p>{brief.outcome}</p>
-          <h4>Scope</h4>
+          {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
+          <h4>{brief.live ? "Changes" : "Scope"}</h4>
           <p>{brief.scope}</p>
+          {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
           <h4>How to check</h4>
           <p>{brief.check}</p>
         </div>
@@ -263,7 +283,7 @@ function Canvas({ brief }: { brief: Brief | undefined }) {
           </div>
           <h3>Space for the details</h3>
           <p>
-            Send a message, then open the sample brief from the scripted reply.
+            Open a brief from a conversation to see it here.
           </p>
           <span>NOTHING HERE YET</span>
         </div>
@@ -288,25 +308,44 @@ function App() {
     );
   }
 
-  function sendMessage() {
-    updateActive((conversation) => {
-      const text = conversation.draft.trim();
-      if (!text) return conversation;
-      return {
-        ...conversation,
-        draft: "",
-        messages: [
-          ...conversation.messages,
-          { id: conversation.messages.length, role: "you", text },
-          {
-            id: conversation.messages.length + 1,
-            role: "pm",
-            text: scriptedReply,
-            briefId: conversation.brief.id,
-          },
-        ],
-      };
+  const inFlight = useRef(false);
+
+  function updateLive(update: (conversation: Conversation) => Conversation) {
+    setConversations((previous) => previous.map((c) => c.id === "live" ? update(c) : c));
+  }
+
+  async function requestLive(messages: Message[], briefs: Brief[]) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    updateLive((c) => ({ ...c, busy: true, error: undefined }));
+    // Keep complete recent turns only, and include prior brief content in the model's context.
+    const turns = messages.slice(-19).map((message) => {
+      const brief = briefs.find((b) => b.id === message.briefId);
+      const content = brief ? `${message.text}\nChanges: ${brief.scope}\nStays same: ${brief.staysSame}\nChecks: ${brief.check}` : message.text;
+      return { role: message.role === "you" ? "user" as const : "assistant" as const, content: content.slice(0, 4000) };
     });
+    try {
+      const reply = await window.localPM.ask(turns);
+      updateLive((c) => {
+        const id = `live-${c.messages.length}`;
+        const brief = reply.kind === "brief" ? { id, title: reply.title, outcome: "", scope: reply.changes, staysSame: reply.staysSame, check: reply.checks, live: true } : undefined;
+        return { ...c, busy: false, briefs: brief ? [...c.briefs, brief] : c.briefs, messages: [...c.messages, { id: c.messages.length, role: "pm", text: reply.text, briefId: brief?.id }] };
+      });
+    } catch {
+      updateLive((c) => ({ ...c, busy: false, error: "Local PM could not respond. Check Ollama and qwen3.5:4b, then retry." }));
+    } finally { inFlight.current = false; }
+  }
+
+  function sendMessage() {
+    const text = active.draft.trim();
+    if (!text || active.busy || active.error) return;
+    const messages: Message[] = [...active.messages, { id: active.messages.length, role: "you", text }];
+    if (active.id === "live") {
+      updateLive((c) => ({ ...c, draft: "", messages }));
+      void requestLive(messages, active.briefs);
+    } else {
+      updateActive((c) => ({ ...c, draft: "", messages: [...messages, { id: messages.length, role: "pm", text: scriptedReply, briefId: c.briefs[0].id }] }));
+    }
   }
 
   return (
@@ -326,6 +365,13 @@ function App() {
               updateActive((conversation) => ({ ...conversation, draft }))
             }
             onSend={sendMessage}
+            onRetry={() => void requestLive(active.messages, active.briefs)}
+            onStartFresh={() => {
+              if (inFlight.current) return;
+              if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim()) &&
+                  !window.confirm("Start fresh? This will clear the live conversation, brief and draft.")) return;
+              updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined }));
+            }}
             onOpenBrief={(id) =>
               updateActive((conversation) => ({
                 ...conversation,
@@ -336,11 +382,7 @@ function App() {
         ),
         Canvas: (
           <Canvas
-            brief={
-              active.selectedBriefId === active.brief.id
-                ? active.brief
-                : undefined
-            }
+            brief={active.briefs.find((brief) => brief.id === active.selectedBriefId)}
           />
         ),
       }}

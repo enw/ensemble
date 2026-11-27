@@ -14,6 +14,7 @@ const path = require('node:path');
     assert.equal(preferences.contextIsolation, true);
     assert.equal(preferences.nodeIntegration, false);
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
+    await page.getByRole('button', { name: 'Bookmark sorting' }).click();
     const message = page.getByLabel('Your message');
     await message.fill('Example request');
     await page.getByRole('button', { name: 'Send message' }).click();
