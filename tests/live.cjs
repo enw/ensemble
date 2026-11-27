@@ -71,7 +71,13 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     await page.getByText('Revision 3', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Open brief' }).first().click();
     await page.getByText('Revision 2', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /My workspace/ }).click();
+    await page.getByRole('button', { name: 'Proposal: Revision 3', exact: true }).click();
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Revision 3' }).count(), 1);
+    await page.getByRole('button', { name: 'Close Proposal: Revision 3' }).click();
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Revision 2' }).count(), 1);
     await page.getByRole('button', { name: 'Notes search' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Proposal: Revision 2', exact: true }).count(), 0);
     assert.equal(await page.getByText('Revision 2', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Start fresh' }).count(), 0);
     await page.getByRole('button', { name: 'Live PM' }).click();
@@ -84,6 +90,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Start fresh' }).click();
     assert.equal(await message.inputValue(), '');
+    assert.equal(await page.getByRole('button', { name: 'Proposal: Revision 2', exact: true }).count(), 0);
     assert.equal(await page.getByText('Revision 2', { exact: true }).count(), 0);
     assert.equal(await page.getByText('Please add sorting', { exact: true }).count(), 0);
     await message.fill('New trial');

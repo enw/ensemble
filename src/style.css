@@ -21,7 +21,13 @@ button:focus-visible, textarea:focus-visible { outline: 3px solid #8fa79a; outli
 .navigation { background: #f1f2ed; border-right: 1px solid #e1e4dc; padding: 27px 15px 18px; display: flex; flex-direction: column; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; font-size: 18px; font-weight: 680; letter-spacing: -.7px; }
 .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; color: #fff; background: #526b5a; border-radius: 9px; }
-.workspace-picker { display: flex; align-items: center; gap: 10px; margin: 35px 0 0; padding: 10px 8px; border: 1px solid #dfe3da; border-radius: 9px; background: #f8f9f5; }
+.workspace-picker { display: flex; align-items: center; gap: 10px; width: 100%; margin: 35px 0 0; padding: 10px 8px; border: 1px solid #dfe3da; border-radius: 9px; background: #f8f9f5; text-align: left; cursor: pointer; }
+.proposals { max-height: 30vh; overflow-y: auto; padding-top: 15px; }
+.proposal-row { display: flex; align-items: center; border-radius: 7px; }
+.proposal-choice { flex: 1; min-width: 0; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: #4d564d; text-align: left; font-size: 12px; overflow-wrap: anywhere; cursor: pointer; }
+.proposal-choice:hover, .proposal-choice[aria-pressed="true"] { background: #e2e8df; color: #405c48; }
+.proposal-close { flex: none; padding: 4px 8px; border: 0; background: transparent; color: #526b5a; font-size: 17px; cursor: pointer; }
+.proposals-empty { padding: 0 10px; color: #727b70; }
 .workspace-avatar, .profile-avatar { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: #dce5d9; color: #47604d; font-size: 12px; font-weight: 700; }
 .workspace-picker strong, .nav-footer strong { display: block; font-size: 12px; font-weight: 650; }
 .workspace-picker small, .nav-footer small { display: block; margin-top: 3px; font-size: 10px; color: #727b70; }

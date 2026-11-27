@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
+import { ProposalPicker, type Proposal } from "./ProposalPicker";
 
 type Message = {
   id: number;
@@ -89,10 +90,18 @@ function Navigation({
   conversations,
   activeId,
   onSelect,
+  proposals,
+  selectedProposal,
+  onSelectProposal,
+  onCloseProposal,
 }: {
   conversations: Conversation[];
   activeId: string;
   onSelect: (id: string) => void;
+  proposals: Proposal[];
+  selectedProposal: string | null;
+  onSelectProposal: (key: string) => void;
+  onCloseProposal: (key: string) => void;
 }) {
   return (
     <aside className="navigation" aria-label="Navigation">
@@ -102,13 +111,7 @@ function Navigation({
         </span>
         <span>ensemble</span>
       </div>
-      <div className="workspace-picker">
-        <span className="workspace-avatar">E</span>
-        <span>
-          <strong>My workspace</strong>
-          <small>Personal workspace</small>
-        </span>
-      </div>
+      <ProposalPicker proposals={proposals} selected={selectedProposal} onSelect={onSelectProposal} onClose={onCloseProposal} />
       <div className="nav-section">
         <div className="section-label">WORKSPACE</div>
         <div className="nav-item active">
@@ -313,9 +316,17 @@ function Canvas({ brief }: { brief: Brief | undefined }) {
 function App() {
   const [conversations, setConversations] = useState(initialConversations);
   const [activeId, setActiveId] = useState(initialConversations[0].id);
+  const [selectedProposal, setSelectedProposal] = useState<string | null>(null);
+  const [dismissedProposals, setDismissedProposals] = useState<string[]>([]);
+  const [openedLiveBriefs, setOpenedLiveBriefs] = useState<string[]>([]);
   const active = conversations.find(
     (conversation) => conversation.id === activeId,
   )!;
+
+  const proposals = conversations.flatMap((conversation) =>
+    conversation.briefs.filter((brief) => !brief.live || (conversation.id === activeId && openedLiveBriefs.includes(brief.id)))
+      .map((brief) => ({ key: `${conversation.id}:${brief.id}`, label: `${brief.live ? "Proposal" : "Sample proposal"}: ${brief.title}`, brief }))
+  ).filter((proposal) => !dismissedProposals.includes(proposal.key));
 
   function updateActive(update: (conversation: Conversation) => Conversation) {
     setConversations((previous) =>
@@ -417,7 +428,11 @@ function App() {
           <Navigation
             conversations={conversations}
             activeId={activeId}
-            onSelect={setActiveId}
+            onSelect={(id) => { setSelectedProposal(null); setActiveId(id); }}
+            proposals={proposals}
+            selectedProposal={selectedProposal}
+            onSelectProposal={setSelectedProposal}
+            onCloseProposal={(key) => { setDismissedProposals((current) => [...current, key]); setSelectedProposal((current) => current === key ? null : current); }}
           />
         ),
         Chat: (
@@ -435,19 +450,21 @@ function App() {
               if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
                   !window.confirm("Start fresh? This will clear the live conversation, brief, draft and folder.")) return;
               invalidateProject("live");
+              setSelectedProposal(null);
+              setOpenedLiveBriefs([]);
+              setDismissedProposals((current) => current.filter((key) => !key.startsWith("live:")));
               updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
-            onOpenBrief={(id) =>
-              updateActive((conversation) => ({
-                ...conversation,
-                selectedBriefId: id,
-              }))
-            }
+            onOpenBrief={(id) => {
+              setSelectedProposal(null);
+              if (active.id === "live") setOpenedLiveBriefs((current) => current.includes(id) ? current : [...current, id]);
+              updateActive((conversation) => ({ ...conversation, selectedBriefId: id }));
+            }}
           />
         ),
         Canvas: (
           <Canvas
-            brief={active.briefs.find((brief) => brief.id === active.selectedBriefId)}
+            brief={proposals.find((proposal) => proposal.key === selectedProposal)?.brief ?? active.briefs.find((brief) => brief.id === active.selectedBriefId)}
           />
         ),
       }}
