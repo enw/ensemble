@@ -1,6 +1,6 @@
 # Ensemble
 
-A local Electron walking skeleton for shaping an idea into a clear scope. Slice 1 uses a scripted PM reply; it makes no model calls, reads no repositories, and needs no credentials. Conversation state lasts for the current session only.
+A local Electron walking skeleton for shaping an idea into a clear scope. The PM replies and briefs are scripted samples; they do not reflect your request. The app makes no model calls, reads no repositories, and needs no credentials. Conversation state lasts for the current session only.
 
 ## Run
 
@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Type a message and select the send button to see your message and the scripted PM response. Canvas is intentionally empty in this slice.
+Choose a sample conversation, type a message and send it. Select **Open brief** in the scripted PM reply to show its sample scope brief in Canvas. Switch to the other conversation and back: each retains its own messages, draft and selected brief, and does not show the other conversation’s brief.
 
 ## Check
 
