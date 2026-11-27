@@ -22,6 +22,7 @@
     "build": "npm run typecheck && vite build && tsc -p tsconfig.electron.json",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "test:smoke": "npm run build && node tests/smoke.cjs",
+    "test:project": "npm run build && node tests/project.cjs",
     "test:live": "npm run build && node tests/live.cjs",
     "start": "npm run build && electron ."
   }

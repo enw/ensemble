@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
@@ -34,11 +34,16 @@ type Conversation = {
   briefs: Brief[];
   busy?: boolean;
   error?: string;
+  project?: { name: string; path: string };
+  projectError?: string;
 };
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
-  interface Window { localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> } }
+  interface Window {
+    localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
+    projectFolder: { choose: () => Promise<Conversation["project"] | null>; drop: (file: File) => Promise<Conversation["project"]> };
+  }
 }
 
 const initialConversations: Conversation[] = [
@@ -148,6 +153,8 @@ function Chat({
   onOpenBrief,
   onRetry,
   onStartFresh,
+  onChooseFolder,
+  onClearFolder,
 }: {
   conversation: Conversation;
   onDraftChange: (draft: string) => void;
@@ -155,6 +162,8 @@ function Chat({
   onOpenBrief: (id: string) => void;
   onRetry: () => void;
   onStartFresh: () => void;
+  onChooseFolder: () => void;
+  onClearFolder: () => void;
 }) {
   const timeline = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -180,6 +189,14 @@ function Chat({
           {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
         </div>
       </header>
+      <div className="project-bar" role="group" aria-label="Active project">
+        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No project folder"}</strong>
+          {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
+        </div>
+        <button type="button" onClick={onChooseFolder}>{conversation.project ? "Replace folder" : "Choose folder"}</button>
+        {conversation.project && <button type="button" onClick={onClearFolder}>Clear folder</button>}
+        {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
+      </div>
       <div className="chat-body">
         <div
           ref={timeline}
@@ -309,6 +326,49 @@ function App() {
   }
 
   const inFlight = useRef(false);
+  const projectOperations = useRef<Record<string, number>>({});
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  const [dragging, setDragging] = useState(false);
+
+  function invalidateProject(id: string) {
+    projectOperations.current[id] = (projectOperations.current[id] ?? 0) + 1;
+    return projectOperations.current[id];
+  }
+
+  async function selectProject(id: string, file?: File) {
+    const operation = invalidateProject(id);
+    try {
+      const project = file ? await window.projectFolder.drop(file) : await window.projectFolder.choose();
+      if (projectOperations.current[id] !== operation) return;
+      setConversations((previous) => previous.map((c) => c.id === id ? { ...c, ...(project ? { project } : {}), projectError: undefined } : c));
+    } catch {
+      if (projectOperations.current[id] !== operation) return;
+      setConversations((previous) => previous.map((c) => c.id === id ? { ...c, projectError: "Please choose one existing folder, not a file." } : c));
+    }
+  }
+
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
+    const enter = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); depth++; setDragging(true); };
+    const over = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"; };
+    const leave = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); if (--depth <= 0) { depth = 0; setDragging(false); } };
+    const drop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault(); depth = 0; setDragging(false);
+      const id = activeIdRef.current;
+      const files = event.dataTransfer?.files;
+      if (!files || files.length !== 1) {
+        invalidateProject(id);
+        setConversations((previous) => previous.map((c) => c.id === id ? { ...c, projectError: "Drop exactly one folder." } : c));
+      } else void selectProject(id, files[0]);
+    };
+    const cancel = () => { depth = 0; setDragging(false); };
+    window.addEventListener("dragenter", enter); window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave); window.addEventListener("drop", drop); window.addEventListener("dragend", cancel); window.addEventListener("blur", cancel);
+    return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); window.removeEventListener("dragend", cancel); window.removeEventListener("blur", cancel); };
+  }, []);
 
   function updateLive(update: (conversation: Conversation) => Conversation) {
     setConversations((previous) => previous.map((c) => c.id === "live" ? update(c) : c));
@@ -349,6 +409,8 @@ function App() {
   }
 
   return (
+    <>
+    {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this conversation</div>}
     <Workspace
       panels={{
         Navigation: (
@@ -366,11 +428,14 @@ function App() {
             }
             onSend={sendMessage}
             onRetry={() => void requestLive(active.messages, active.briefs)}
+            onChooseFolder={() => void selectProject(active.id)}
+            onClearFolder={() => { invalidateProject(active.id); updateActive((c) => ({ ...c, project: undefined, projectError: undefined })); }}
             onStartFresh={() => {
               if (inFlight.current) return;
-              if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim()) &&
-                  !window.confirm("Start fresh? This will clear the live conversation, brief and draft.")) return;
-              updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined }));
+              if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
+                  !window.confirm("Start fresh? This will clear the live conversation, brief, draft and folder.")) return;
+              invalidateProject("live");
+              updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
             onOpenBrief={(id) =>
               updateActive((conversation) => ({
@@ -387,6 +452,7 @@ function App() {
         ),
       }}
     />
+    </>
   );
 }
 

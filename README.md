@@ -13,6 +13,8 @@ npm start
 
 Live PM is selected initially. Send a request to receive a targeted question or a draft brief; open any draft revision in Canvas and continue chatting. Use **Start fresh** to clear the Live PM conversation and draft after confirmation. If the local model fails, check Ollama and the model, then use **Retry**. Input is limited to 4,000 characters; only the most recent 19 messages are sent. Requests have a two-minute deadline, bounded output, and one request at a time. The app uses a fixed numeric loopback HTTP endpoint without proxy or redirect support; it has no provider configuration.
 
+Each conversation can have a session-only project identity: choose a folder with **Choose folder**, or drop exactly one folder anywhere in the window. Its name and path appear in Chat, truncated when needed with the full text available by hovering or selecting it; use **Replace folder** or **Clear folder** to change it. A canceled choice leaves the current folder unchanged. **Start fresh** also clears the Live PM folder. Folder selection only validates the directory; Ensemble does not scan or read its contents, and neither the name nor path is added to model requests. The folder is forgotten when the session ends.
+
 Select **Bookmark sorting** or **Notes search** to try scripted replies. Switch conversations to retain each one's messages, draft and selected brief. Use panel arrow buttons to move areas, drag dividers or use their arrow keys to resize, and **Reset layout** to restore the original layout.
 
 ## Check
@@ -21,7 +23,8 @@ Select **Bookmark sorting** or **Notes search** to try scripted replies. Switch 
 npm run typecheck
 npm run build
 npm run test:smoke
+npm run test:project
 npm run test:live
 ```
 
-The scripted smoke test launches Electron and exercises the sample workflow. The live IPC test injects a deterministic transport into the test Electron process: it does not contact or change Ollama. Neither test needs credentials or private data.
+The scripted smoke test launches Electron and exercises the sample workflow. The project test uses synthetic temporary folders and a mocked native chooser. The live IPC test injects a deterministic transport into the test Electron process: it does not contact or change Ollama. Neither test needs credentials or private data.

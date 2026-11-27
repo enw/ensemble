@@ -1,6 +1,8 @@
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const { validateTurns, validateReply } = require('../dist-electron/pm.js');
 
 assert.throws(() => validateTurns([{ role: 'user', content: 'x'.repeat(4001) }]));
@@ -10,6 +12,7 @@ assert.throws(() => validateReply({ kind: 'question', text: '', title: '', chang
 assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: '', changes: '', staysSame: '', checks: '' }), { kind: 'question', text: 'Which users?' });
 
 (async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-private-marker-')));
   const app = await electron.launch({ args: [path.join(__dirname, '..')] });
   try {
     const page = await app.firstWindow();
@@ -44,6 +47,11 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
         return req;
       };
     });
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, root);
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    await page.getByText(root, { exact: true }).waitFor();
     assert.equal(await page.evaluate(async () => {
       try { await window.localPM.ask([{ role: 'user', content: 'x'.repeat(4001) }]); return false; }
       catch { return true; }
@@ -83,6 +91,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     assert.equal(await page.getByRole('button', { name: 'Start fresh' }).isDisabled(), true);
     await page.getByText('Draft 4', { exact: true }).waitFor();
     const requests = await app.evaluate(() => globalThis.pmTestRequests);
+    assert.doesNotMatch(JSON.stringify(requests), /ensemble-private-marker-/);
     const prompt = await app.evaluate(() => globalThis.pmTestPrompt);
     assert.match(prompt, /desired behavior is unknown or vague.*kind question/);
     assert.match(prompt, /Only return kind brief when the concrete change is known/);
@@ -90,5 +99,5 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     assert.match(prompt, /phrase checks as observable outcomes/);
     assert.deepEqual(requests[3].slice(1), [{ role: 'user', content: 'New trial' }]);
     console.log('Live PM IPC test passed');
-  } finally { await app.close(); }
+  } finally { await app.close(); await fs.rm(root, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });
