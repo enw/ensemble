@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('projectFolder', {
 
 contextBridge.exposeInMainWorld('localEngineer', {
   run: (request: unknown) => ipcRenderer.invoke('engineer:run', request),
+  apply: (token: unknown) => ipcRenderer.invoke('engineer:apply', token),
 });
 
 contextBridge.exposeInMainWorld('localPM', {

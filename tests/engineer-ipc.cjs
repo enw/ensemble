@@ -3,9 +3,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 (async () => {
   const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-ipc-')));
+  const git = (...args) => execFileSync('/usr/bin/git', ['-C', folder, ...args], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: folder, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } }).trim();
+  git('init', '-q');
+  await fs.mkdir(path.join(folder, 'src'));
+  await fs.writeFile(path.join(folder, 'src/index.js'), 'base\n');
+  git('add', 'src/index.js');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
+  const commit = git('rev-parse', 'HEAD');
   const app = await electron.launch({ args: [path.join(__dirname, '..')] });
   try {
     const page = await app.firstWindow();
@@ -44,6 +52,31 @@ const path = require('node:path');
     await app.evaluate(() => globalThis.confirm({ response: 1 }));
     assert.deepEqual((await pending).result, { synthetic: true });
     assert.deepEqual(await app.evaluate(() => globalThis.calls), [[folder, 'change']]);
+    await app.evaluate(({ app, dialog }, commit) => {
+      const engine = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/engineer.js');
+      globalThis.status = 'failed';
+      engine.engineer = async () => ({ commit, replacement: 'tested\n', diff: 'diff', build: { status: globalThis.status === 'test-failed' ? 'passed' : globalThis.status }, test: { status: globalThis.status === 'test-failed' ? 'failed' : 'passed' } });
+      dialog.showMessageBox = async () => ({ response: 1 });
+    }, commit);
+    const failed = (await invoke({ folder, brief: 'change' })).result;
+    assert.equal(failed.applyToken, undefined);
+    await app.evaluate(() => { globalThis.status = 'test-failed'; });
+    assert.equal((await invoke({ folder, brief: 'change' })).result.applyToken, undefined);
+    await app.evaluate(() => { globalThis.status = 'passed'; });
+    const passed = (await invoke({ folder, brief: 'change' })).result;
+    assert.ok(passed.applyToken);
+    const apply = (token) => page.evaluate(async (token) => {
+      try { return await window.localEngineer.apply(token); } catch (error) { return { error: error.message }; }
+    }, token);
+    assert.ok((await apply({ token: passed.applyToken })).error);
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0 }); });
+    assert.deepEqual(await apply(passed.applyToken), { applied: false });
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async (_window, options) => { globalThis.applyOptions = options; return { response: 1 }; }; });
+    assert.deepEqual(await apply(passed.applyToken), { applied: true });
+    assert.match((await app.evaluate(() => globalThis.applyOptions.detail)), /src\/index\.js/);
+    assert.equal(await fs.readFile(path.join(folder, 'src/index.js'), 'utf8'), 'tested\n');
+    assert.equal(git('diff', '--cached', '--name-only'), '');
+    assert.ok((await apply(passed.applyToken)).error);
     console.log('Engineer IPC tests passed');
   } finally { await app.close(); await fs.rm(folder, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

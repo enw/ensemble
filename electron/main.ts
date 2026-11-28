@@ -4,6 +4,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askPM, validateTurns } from './pm';
 import { engineer } from './engineer';
+import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
+import { randomUUID } from 'node:crypto';
+
+const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
 
 const approvedFolders = new WeakMap<Electron.WebContents, Set<string>>();
 
@@ -42,6 +46,7 @@ ipcMain.handle('project:drop', async (event, candidate: unknown) => {
 });
 
 let engineerBusy = false;
+let applyBusy = false;
 ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   const window = authorizedWindow(event);
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
@@ -49,7 +54,7 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   const { folder, brief } = payload as { folder: unknown; brief: unknown };
   if (typeof folder !== 'string' || !approvedFolders.get(event.sender)?.has(folder) ||
       typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 16000) throw new Error('Invalid engineer request.');
-  if (engineerBusy) throw new Error('An engineer request is already running.');
+  if (engineerBusy || applyBusy) throw new Error('An engineer request or apply is already running.');
   engineerBusy = true;
   try {
     const current = await directory(folder);
@@ -62,8 +67,37 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     if (result.response !== 1) return null;
     const confirmed = await directory(folder);
     if (confirmed.path !== folder) throw new Error('Project folder has changed.');
-    return await engineer(folder, brief);
+    receipts.delete(event.sender);
+    const root = await rootIdentity(folder);
+    const candidate = await engineer(folder, brief);
+    if (candidate.build?.status === 'passed' && candidate.test?.status === 'passed') {
+      const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement);
+      const token = randomUUID();
+      receipts.set(event.sender, { token, receipt, busy: false });
+      return { ...candidate, applyToken: token };
+    }
+    return candidate;
   } finally { engineerBusy = false; }
+});
+
+ipcMain.handle('engineer:apply', async (event, token: unknown) => {
+  const window = authorizedWindow(event);
+  const entry = receipts.get(event.sender);
+  if (typeof token !== 'string' || !entry || entry.token !== token || entry.busy || engineerBusy || applyBusy) throw new Error('Apply receipt is invalid or already in use. Run Engineer again.');
+  entry.busy = true;
+  applyBusy = true;
+  try {
+    const result = await dialog.showMessageBox(window, {
+      type: 'warning', title: 'Confirm Apply change', message: 'Apply the reviewed change?',
+      detail: `Project: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, 'src/index.js')}\n\nOnly this file will be replaced. Nothing will be staged or committed.`,
+      buttons: ['Cancel', 'Apply change'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (result.response !== 1) return { applied: false };
+    if (receipts.get(event.sender) !== entry) throw new Error('Receipt was superseded. Run Engineer again.');
+    await applyReceipt(entry.receipt);
+    if (receipts.get(event.sender) === entry) receipts.delete(event.sender);
+    return { applied: true };
+  } finally { entry.busy = false; applyBusy = false; }
 });
 
 let busy = false;

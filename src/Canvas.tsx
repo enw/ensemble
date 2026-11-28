@@ -6,10 +6,10 @@ export type Brief = {
   staysSame?: string; live?: boolean;
 };
 type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
-export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check };
+export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string };
 
 export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: string; path: string } }) {
-  const [state, setState] = useState<{ busy?: boolean; error?: string; result?: EngineerResult }>({});
+  const [state, setState] = useState<{ busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean }>({});
   const current = useRef(true);
   useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
 
@@ -21,6 +21,18 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: stri
       if (current.current) setState(result ? { result } : {});
     } catch (error) {
       if (current.current) setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
+    }
+  }
+
+  async function apply() {
+    const result = state.result;
+    if (!result?.applyToken || state.busy || state.applied) return;
+    setState({ result, busy: true });
+    try {
+      const outcome = await window.localEngineer.apply(result.applyToken);
+      if (current.current) setState({ result, applied: outcome.applied });
+    } catch (error) {
+      if (current.current) setState({ result, error: error instanceof Error ? error.message : "Apply failed. Run Engineer again." });
     }
   }
 
@@ -37,11 +49,12 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: stri
         <h4>Engineer</h4>
         {!folder && <p>Choose an active project folder to implement this.</p>}
         <button type="button" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
-        {state.busy && <p role="status">Building candidate…</p>}
-        {state.error && <p role="alert">Engineer failed: {state.error}</p>}
+        {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}
+        {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>
           <p role="status">{state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
-          <p>Base commit: {state.result.commit}. Original project files were not modified.</p>
+          <p>Base commit: {state.result.commit}. {state.applied ? "Change applied to src/index.js; nothing was staged or committed." : "Original project files were not modified."}</p>
+          {state.result.applyToken && !state.applied && <button type="button" disabled={state.busy} onClick={() => void apply()}>Apply change</button>}
           <h4>Build: {state.result.build.status}</h4><pre>{state.result.build.output}</pre>
           <h4>Test: {state.result.test.status}</h4><pre>{state.result.test.output}</pre>
           <h4>Proposed diff: src/index.js</h4><pre className="replacement">{state.result.diff}</pre>
