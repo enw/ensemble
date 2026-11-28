@@ -24,6 +24,7 @@
     "test:smoke": "npm run build && node tests/smoke.cjs",
     "test:project": "npm run build && node tests/project.cjs",
     "test:live": "npm run build && node tests/live.cjs",
+    "test:engineer": "npm run build && node tests/candidate.cjs && node tests/engineer.cjs && node tests/engineer-ipc.cjs && node tests/engineer-ui.cjs",
     "start": "npm run build && electron ."
   }
 }

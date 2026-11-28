@@ -1,0 +1,72 @@
+const { _electron: electron } = require('playwright-core');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+
+(async () => {
+  const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-ui-')));
+  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ app, dialog }, folder) => {
+      const req = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
+      req('./dist-electron/pm.js').askPM = async () => ({ kind: 'brief', text: 'Draft ready', title: 'New UI', changes: 'Add a button', staysSame: 'Existing behavior', checks: 'Button works' });
+      req('./dist-electron/engineer.js').engineer = (...args) => { globalThis.engineerArgs = args; return new Promise((resolve) => { globalThis.finishEngineer = resolve; }); };
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      dialog.showMessageBox = async () => ({ response: 1 });
+    }, folder);
+    await page.getByLabel('Your message').fill('Add a button');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByRole('button', { name: 'Open brief' }).click();
+    const run = page.getByRole('button', { name: 'Implement this' });
+    assert.equal(await run.isDisabled(), true);
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    await page.getByText(folder, { exact: true }).waitFor();
+    await run.click();
+    await page.getByText('Building candidate…').waitFor();
+    const args = await app.evaluate(() => globalThis.engineerArgs);
+    assert.equal(args[0], folder); assert.match(args[1], /Add a button/);
+    await app.evaluate(() => globalThis.finishEngineer({ commit: 'abc', replacement: 'proposed code', diff: 'synthetic diff', build: { status: 'failed', exitCode: 1, output: 'build output' }, test: { status: 'not_run', exitCode: null, output: '' } }));
+    await page.getByText('Build failed', { exact: true }).waitFor();
+    await page.getByText('proposed code', { exact: true }).waitFor();
+    await page.getByText('synthetic diff', { exact: true }).waitFor();
+    await run.click();
+    await page.getByText('Building candidate…').waitFor();
+    await page.getByRole('button', { name: 'Clear folder' }).click();
+    await app.evaluate(() => globalThis.finishEngineer({ commit: 'stale', replacement: 'stale code', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: 'test output' } }));
+    await page.waitForTimeout(100);
+    assert.equal(await page.getByText('stale code').count(), 0);
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    await run.click();
+    await page.getByText('Building candidate…').waitFor();
+    await app.evaluate(() => globalThis.finishEngineer({ commit: 'def', replacement: 'second code', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: 'test output' } }));
+    await page.getByText('Test failed', { exact: true }).waitFor();
+    // A newer brief must not inherit an older run's eventual result.
+    await run.click();
+    await page.getByText('Building candidate…').waitFor();
+    await page.getByLabel('Your message').fill('Change the brief');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].filter((button) => button.textContent === 'Open brief').length === 2);
+    await page.getByRole('button', { name: 'Open brief' }).last().click();
+    await app.evaluate(() => globalThis.finishEngineer({ commit: 'old-brief', replacement: 'old brief result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } }));
+    await page.waitForTimeout(100);
+    assert.equal(await page.getByText('old brief result').count(), 0);
+
+    // Starting fresh also detaches an in-flight result and clears the selected folder.
+    await run.click();
+    await page.getByText('Building candidate…').waitFor();
+    await page.evaluate(() => { window.confirm = () => true; });
+    await page.getByRole('button', { name: 'Start fresh' }).click();
+    await app.evaluate(() => globalThis.finishEngineer({ commit: 'old-session', replacement: 'old session result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } }));
+    await page.waitForTimeout(100);
+    assert.equal(await page.getByText('old session result').count(), 0);
+    await page.getByText('No project folder').waitFor();
+    await page.getByRole('button', { name: 'Notes search' }).click();
+    await page.getByLabel('Your message').fill('sample');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByRole('button', { name: 'Open brief' }).click();
+    assert.equal(await run.count(), 0);
+    console.log('Engineer UI tests passed');
+  } finally { await app.close(); await fs.rm(folder, { recursive: true, force: true }); }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

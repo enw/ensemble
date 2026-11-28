@@ -3,6 +3,16 @@ import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askPM, validateTurns } from './pm';
+import { engineer } from './engineer';
+
+const approvedFolders = new WeakMap<Electron.WebContents, Set<string>>();
+
+function approveFolder(sender: Electron.WebContents, folder: { name: string; path: string }) {
+  let folders = approvedFolders.get(sender);
+  if (!folders) { folders = new Set(); approvedFolders.set(sender, folders); }
+  folders.add(folder.path);
+  return folder;
+}
 
 function authorizedWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -24,11 +34,36 @@ async function directory(candidate: unknown) {
 ipcMain.handle('project:choose', async (event) => {
   const window = authorizedWindow(event);
   const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
-  return result.canceled || result.filePaths.length !== 1 ? null : directory(result.filePaths[0]);
+  return result.canceled || result.filePaths.length !== 1 ? null : approveFolder(event.sender, await directory(result.filePaths[0]));
 });
-ipcMain.handle('project:drop', (event, candidate: unknown) => {
+ipcMain.handle('project:drop', async (event, candidate: unknown) => {
   authorizedWindow(event);
-  return directory(candidate);
+  return approveFolder(event.sender, await directory(candidate));
+});
+
+let engineerBusy = false;
+ipcMain.handle('engineer:run', async (event, payload: unknown) => {
+  const window = authorizedWindow(event);
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+      Object.keys(payload).sort().join(',') !== 'brief,folder') throw new Error('Invalid engineer request.');
+  const { folder, brief } = payload as { folder: unknown; brief: unknown };
+  if (typeof folder !== 'string' || !approvedFolders.get(event.sender)?.has(folder) ||
+      typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 16000) throw new Error('Invalid engineer request.');
+  if (engineerBusy) throw new Error('An engineer request is already running.');
+  engineerBusy = true;
+  try {
+    const current = await directory(folder);
+    if (current.path !== folder) throw new Error('Project folder has changed.');
+    const result = await dialog.showMessageBox(window, {
+      type: 'warning', title: 'Confirm Engineer run',
+      message: 'Run Engineer on this project?', detail: `Project: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nThe brief and committed candidate source (src/index.js) and test (test/index.js) will be sent to local Ollama. The project's build and test scripts will execute in Docker.`,
+      buttons: ['Cancel', 'Run Engineer'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (result.response !== 1) return null;
+    const confirmed = await directory(folder);
+    if (confirmed.path !== folder) throw new Error('Project folder has changed.');
+    return await engineer(folder, brief);
+  } finally { engineerBusy = false; }
 });
 
 let busy = false;

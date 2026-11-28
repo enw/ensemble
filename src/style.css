@@ -80,3 +80,5 @@ h1, h2, h3, p { margin: 0; }
 .project-bar button { cursor: pointer; border: 1px solid #d8e0d7; border-radius: 6px; background: #f7f9f5; padding: 6px 9px; }
 .project-bar [role="alert"] { width: 100%; color: #a13d34; }
 .drop-feedback { position: fixed; z-index: 100; inset: 12px; display: grid; place-items: center; border: 2px dashed #81a08a; border-radius: 10px; background: #e5eee8dd; color: #405c48; font-weight: 650; pointer-events: none; }
+
+.canvas-brief pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; background: #eef1eb; padding: 10px; font-size: 11px; }

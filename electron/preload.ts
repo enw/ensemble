@@ -5,6 +5,10 @@ contextBridge.exposeInMainWorld('projectFolder', {
   drop: (file: File) => ipcRenderer.invoke('project:drop', webUtils.getPathForFile(file)),
 });
 
+contextBridge.exposeInMainWorld('localEngineer', {
+  run: (request: unknown) => ipcRenderer.invoke('engineer:run', request),
+});
+
 contextBridge.exposeInMainWorld('localPM', {
   ask: (turns: unknown) => ipcRenderer.invoke('pm:ask', turns),
 });

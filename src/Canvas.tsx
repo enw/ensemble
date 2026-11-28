@@ -1,0 +1,54 @@
+import { useEffect, useRef, useState } from "react";
+import { Layers2, PanelRight } from "lucide-react";
+
+export type Brief = {
+  id: string; title: string; outcome: string; scope: string; check: string;
+  staysSame?: string; live?: boolean;
+};
+type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
+export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check };
+
+export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: string; path: string } }) {
+  const [state, setState] = useState<{ busy?: boolean; error?: string; result?: EngineerResult }>({});
+  const current = useRef(true);
+  useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
+
+  async function implement() {
+    if (!brief?.live || !folder || state.busy) return;
+    setState({ busy: true });
+    try {
+      const result = await window.localEngineer.run({ folder: folder.path, brief: `Title: ${brief.title}\nChanges: ${brief.scope}\nStays the same: ${brief.staysSame}\nChecks: ${brief.check}` });
+      if (current.current) setState(result ? { result } : {});
+    } catch (error) {
+      if (current.current) setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
+    }
+  }
+
+  return <aside className="canvas" aria-labelledby="canvas-title">
+    <header className="canvas-header"><div><div className="eyebrow">WORKSPACE</div><h2 id="canvas-title">Canvas</h2></div><PanelRight size={17} aria-hidden="true" /></header>
+    {brief ? <div className="canvas-brief">
+      <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
+      <h3>{brief.title}</h3>
+      {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
+      <h4>{brief.live ? "Changes" : "Scope"}</h4><p>{brief.scope}</p>
+      {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
+      <h4>How to check</h4><p>{brief.check}</p>
+      {brief.live && <section aria-label="Engineer">
+        <h4>Engineer</h4>
+        {!folder && <p>Choose an active project folder to implement this.</p>}
+        <button type="button" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
+        {state.busy && <p role="status">Building candidate…</p>}
+        {state.error && <p role="alert">Engineer failed: {state.error}</p>}
+        {state.result && <>
+          <p role="status">{state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
+          <p>Base commit: {state.result.commit}. Original project files were not modified.</p>
+          <h4>Build: {state.result.build.status}</h4><pre>{state.result.build.output}</pre>
+          <h4>Test: {state.result.test.status}</h4><pre>{state.result.test.output}</pre>
+          <h4>Proposed diff: src/index.js</h4><pre className="replacement">{state.result.diff}</pre>
+          <h4>Proposed replacement: src/index.js</h4><pre className="replacement">{state.result.replacement}</pre>
+        </>}
+      </section>}
+    </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>Open a brief from a conversation to see it here.</p><span>NOTHING HERE YET</span></div>}
+    <div className="canvas-footer">A little room to think.</div>
+  </aside>;
+}

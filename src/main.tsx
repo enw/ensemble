@@ -4,27 +4,18 @@ import {
   ArrowUp,
   Layers2,
   MessageSquare,
-  PanelRight,
   Sparkles,
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { ProposalPicker, type Proposal } from "./ProposalPicker";
+import { Canvas, type Brief, type EngineerResult } from "./Canvas";
 
 type Message = {
   id: number;
   role: "you" | "pm";
   text: string;
   briefId?: string;
-};
-type Brief = {
-  id: string;
-  title: string;
-  outcome: string;
-  scope: string;
-  check: string;
-  staysSame?: string;
-  live?: boolean;
 };
 type Conversation = {
   id: string;
@@ -42,6 +33,7 @@ type Conversation = {
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
   interface Window {
+    localEngineer: { run: (request: { folder: string; brief: string }) => Promise<EngineerResult | null> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
     projectFolder: { choose: () => Promise<Conversation["project"] | null>; drop: (file: File) => Promise<Conversation["project"]> };
   }
@@ -275,44 +267,6 @@ function Chat({
   );
 }
 
-function Canvas({ brief }: { brief: Brief | undefined }) {
-  return (
-    <aside className="canvas" aria-labelledby="canvas-title">
-      <header className="canvas-header">
-        <div>
-          <div className="eyebrow">WORKSPACE</div>
-          <h2 id="canvas-title">Canvas</h2>
-        </div>
-        <PanelRight size={17} aria-hidden="true" />
-      </header>
-      {brief ? (
-        <div className="canvas-brief">
-          <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
-          <h3>{brief.title}</h3>
-          {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
-          <h4>{brief.live ? "Changes" : "Scope"}</h4>
-          <p>{brief.scope}</p>
-          {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
-          <h4>How to check</h4>
-          <p>{brief.check}</p>
-        </div>
-      ) : (
-        <div className="canvas-empty">
-          <div className="canvas-icon">
-            <Layers2 size={21} />
-          </div>
-          <h3>Space for the details</h3>
-          <p>
-            Open a brief from a conversation to see it here.
-          </p>
-          <span>NOTHING HERE YET</span>
-        </div>
-      )}
-      <div className="canvas-footer">A little room to think.</div>
-    </aside>
-  );
-}
-
 function App() {
   const [conversations, setConversations] = useState(initialConversations);
   const [activeId, setActiveId] = useState(initialConversations[0].id);
@@ -341,8 +295,10 @@ function App() {
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const [dragging, setDragging] = useState(false);
+  const [canvasEpoch, setCanvasEpoch] = useState(0);
 
   function invalidateProject(id: string) {
+    if (id === "live") setCanvasEpoch((epoch) => epoch + 1);
     projectOperations.current[id] = (projectOperations.current[id] ?? 0) + 1;
     return projectOperations.current[id];
   }
@@ -464,7 +420,9 @@ function App() {
         ),
         Canvas: (
           <Canvas
+            key={`${activeId}:${selectedProposal ?? active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
             brief={proposals.find((proposal) => proposal.key === selectedProposal)?.brief ?? active.briefs.find((brief) => brief.id === active.selectedBriefId)}
+            folder={active.id === "live" ? active.project : undefined}
           />
         ),
       }}
