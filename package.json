@@ -20,6 +20,7 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "build": "npm run typecheck && vite build && tsc -p tsconfig.electron.json",
+    "prepare:renderer": "node scripts/prepare-renderer.cjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "test:smoke": "npm run build && node tests/smoke.cjs",
     "test:project": "npm run build && node tests/project.cjs",

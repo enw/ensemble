@@ -12,7 +12,8 @@ async function git(folder: string, ...args: string[]) {
 }
 type Identity = { dev: number; ino: number };
 function same(a: Identity, b: Identity) { return a.dev === b.dev && a.ino === b.ino; }
-export type Receipt = { folder: string; root: Identity; gitDir: string; gitIdentity: Identity; src: Identity; target: Identity; commit: string; baseline: Buffer; replacement: Buffer };
+const allowedTargets = new Set(['src/index.js', 'src/main.tsx', 'src/Canvas.tsx', 'src/ProposalPicker.tsx', 'src/Workspace.tsx', 'src/style.css']);
+export type Receipt = { folder: string; root: Identity; gitDir: string; gitIdentity: Identity; src: Identity; target: Identity; targetPath: string; commit: string; baseline: Buffer; replacement: Buffer };
 
 export async function rootIdentity(folder: string): Promise<Identity> {
   if (await realpath(folder) !== folder) throw new Error('Project folder has changed.');
@@ -22,31 +23,33 @@ export async function rootIdentity(folder: string): Promise<Identity> {
 }
 
 /** The baseline is always read from Git, never from the renderer. */
-export async function makeReceipt(folder: string, root: Identity, commit: string, replacement: string): Promise<Receipt> {
+export async function makeReceipt(folder: string, root: Identity, commit: string, replacement: string, targetPath = 'src/index.js'): Promise<Receipt> {
+  if (!allowedTargets.has(targetPath)) throw new Error('Unsupported source path.');
   if (!/^[a-f0-9]{40,64}$/.test(commit) || !same(root, await rootIdentity(folder))) throw new Error('Project changed during the run; run Engineer again.');
-  const baseline = await git(folder, 'show', `${commit}:src/index.js`);
+  const baseline = await git(folder, 'show', `${commit}:${targetPath}`);
   if (baseline.length > 128 * 1024 || Buffer.byteLength(replacement) > 128 * 1024) throw new Error('Invalid candidate.');
   const gitDir = await realpath((await git(folder, 'rev-parse', '--absolute-git-dir')).toString().trim());
   const gitIdentity = await lstat(gitDir);
   const src = await lstat(path.join(folder, 'src'));
-  const target = await lstat(path.join(folder, 'src/index.js'));
+  const target = await lstat(path.join(folder, targetPath));
   if (!gitIdentity.isDirectory() || !src.isDirectory() || src.isSymbolicLink() || !target.isFile() || target.isSymbolicLink() || target.nlink !== 1) throw new Error('Unsafe project source path.');
-  return { folder, root, gitDir, gitIdentity, src, target, commit, baseline, replacement: Buffer.from(replacement) };
+  return { folder, root, gitDir, gitIdentity, src, target, targetPath, commit, baseline, replacement: Buffer.from(replacement) };
 }
 
 async function validate(receipt: Receipt) {
-  const { folder, root, commit, baseline } = receipt;
+  const { folder, root, commit, baseline, targetPath } = receipt;
+  if (!allowedTargets.has(targetPath)) throw new Error('Unsupported source path.');
   if (!same(root, await rootIdentity(folder))) throw new Error('Project folder was replaced.');
   const gitDir = await realpath((await git(folder, 'rev-parse', '--absolute-git-dir')).toString().trim());
   if (gitDir !== receipt.gitDir || !same(receipt.gitIdentity, await lstat(gitDir))) throw new Error('Repository was replaced.');
   const top = (await git(folder, 'rev-parse', '--show-toplevel')).toString().trim();
   if (await realpath(top) !== folder || (await git(folder, 'rev-parse', '--verify', 'HEAD^{commit}')).toString().trim() !== commit) throw new Error('Repository or HEAD changed.');
-  const stage = (await git(folder, 'ls-files', '--stage', '--', 'src/index.js')).toString();
-  if (!/^100644 [a-f0-9]{40,64} 0\tsrc\/index\.js\n$/.test(stage) || !(await git(folder, 'show', ':src/index.js')).equals(baseline)) throw new Error('The staged src/index.js changed.');
+  const stage = (await git(folder, 'ls-files', '--stage', '--', targetPath)).toString();
+  if (!new RegExp(`^100644 [a-f0-9]{40,64} 0\\t${targetPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n$`).test(stage) || !(await git(folder, 'show', `:${targetPath}`)).equals(baseline)) throw new Error(`The staged ${targetPath} changed.`);
   const dir = await lstat(path.join(folder, 'src'));
-  const target = await lstat(path.join(folder, 'src/index.js'));
+  const target = await lstat(path.join(folder, targetPath));
   if (!dir.isDirectory() || dir.isSymbolicLink() || !target.isFile() || target.isSymbolicLink() || target.nlink !== 1 || !same(dir, receipt.src) || !same(target, receipt.target)) throw new Error('Unsafe or replaced src directory or target.');
-  if (!(await readFile(path.join(folder, 'src/index.js'))).equals(baseline)) throw new Error('The working src/index.js changed.');
+  if (!(await readFile(path.join(folder, targetPath))).equals(baseline)) throw new Error(`The working ${targetPath} changed.`);
   return { dir, target };
 }
 
@@ -60,7 +63,7 @@ export async function applyReceipt(receipt: Receipt): Promise<void> {
     try { await file.chmod(before.target.mode & 0o777); await file.writeFile(receipt.replacement); } finally { await file.close(); }
     const after = await validate(receipt);
     if (!same(before.dir, after.dir) || !same(before.target, after.target) || before.target.mode !== after.target.mode) throw new Error('The source path was replaced.');
-    await rename(temporary, path.join(receipt.folder, 'src/index.js'));
+    await rename(temporary, path.join(receipt.folder, receipt.targetPath));
     temporary = undefined;
   } catch (error) {
     throw new Error(`Cannot apply: ${error instanceof Error ? error.message : 'project changed'}. Review the project and run Engineer again.`);

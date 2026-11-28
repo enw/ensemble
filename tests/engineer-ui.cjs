@@ -53,6 +53,25 @@ const path = require('node:path');
     await page.waitForTimeout(100);
     assert.equal(await page.getByText('old brief result').count(), 0);
 
+    // A self-repo target change must discard the previous tested result and Apply button.
+    const selfRoot = await app.evaluate(async ({ app, dialog }) => {
+      const root = await process.getBuiltinModule('fs/promises').realpath(app.getAppPath());
+      const commit = process.getBuiltinModule('child_process').execFileSync('/usr/bin/git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      const req = process.getBuiltinModule('module').createRequire(root + '/package.json');
+      req('./dist-electron/self-engineer.js').engineerSelf = async (_folder, _brief, targetPath) => ({ commit, targetPath, replacement: 'synthetic', diff: 'synthetic', build: { status: 'passed' }, test: { status: 'passed' } });
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+      return root;
+    });
+    await page.getByRole('button', { name: 'Replace folder' }).click();
+    await page.getByText(selfRoot, { exact: true }).waitFor();
+    await run.click();
+    await page.getByRole('button', { name: 'Apply change' }).waitFor();
+    await page.getByLabel('Target file').selectOption('src/Canvas.tsx');
+    assert.equal(await page.getByRole('button', { name: 'Apply change' }).count(), 0);
+    assert.equal(await page.getByText('Build and test passed').count(), 0);
+    await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, folder);
+    await page.getByRole('button', { name: 'Replace folder' }).click();
+
     // Starting fresh also detaches an in-flight result and clears the selected folder.
     await run.click();
     await page.getByText('Building candidate…').waitFor();

@@ -26,14 +26,14 @@ type Conversation = {
   briefs: Brief[];
   busy?: boolean;
   error?: string;
-  project?: { name: string; path: string };
+  project?: { name: string; path: string; kind?: "self" };
   projectError?: string;
 };
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
   interface Window {
-    localEngineer: { run: (request: { folder: string; brief: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
+    localEngineer: { run: (request: { folder: string; brief: string; targetPath?: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
     projectFolder: { choose: () => Promise<Conversation["project"] | null>; drop: (file: File) => Promise<Conversation["project"]> };
   }

@@ -6,9 +6,10 @@ export type Brief = {
   staysSame?: string; live?: boolean;
 };
 type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
-export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string };
+export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string; targetPath?: string };
 
-export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: string; path: string } }) {
+export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: string; path: string; kind?: "self" } }) {
+  const [targetPath, setTargetPath] = useState("src/main.tsx");
   const [state, setState] = useState<{ busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean }>({});
   const current = useRef(true);
   useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
@@ -17,7 +18,7 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: stri
     if (!brief?.live || !folder || state.busy) return;
     setState({ busy: true });
     try {
-      const result = await window.localEngineer.run({ folder: folder.path, brief: `Title: ${brief.title}\nChanges: ${brief.scope}\nStays the same: ${brief.staysSame}\nChecks: ${brief.check}` });
+      const result = await window.localEngineer.run({ folder: folder.path, brief: `Title: ${brief.title}\nChanges: ${brief.scope}\nStays the same: ${brief.staysSame}\nChecks: ${brief.check}`, ...(folder.kind === "self" ? { targetPath } : {}) });
       if (current.current) setState(result ? { result } : {});
     } catch (error) {
       if (current.current) setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
@@ -48,17 +49,18 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: { name: stri
       {brief.live && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose an active project folder to implement this.</p>}
+        {folder?.kind === "self" && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => { setTargetPath(event.target.value); setState({}); }}>{["src/main.tsx", "src/Canvas.tsx", "src/Workspace.tsx", "src/ProposalPicker.tsx", "src/style.css"].map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
         <button type="button" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
         {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>
           <p role="status">{state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
-          <p>Base commit: {state.result.commit}. {state.applied ? "Change applied to src/index.js; nothing was staged or committed." : "Original project files were not modified."}</p>
+          <p>Base commit: {state.result.commit}. {state.applied ? `Change applied to ${state.result.targetPath ?? "src/index.js"}; nothing was staged or committed. Restart the app to see changes.` : "Original project files were not modified."}</p>
           {state.result.applyToken && !state.applied && <button type="button" disabled={state.busy} onClick={() => void apply()}>Apply change</button>}
           <h4>Build: {state.result.build.status}</h4><pre>{state.result.build.output}</pre>
           <h4>Test: {state.result.test.status}</h4><pre>{state.result.test.output}</pre>
-          <h4>Proposed diff: src/index.js</h4><pre className="replacement">{state.result.diff}</pre>
-          <h4>Proposed replacement: src/index.js</h4><pre className="replacement">{state.result.replacement}</pre>
+          <h4>Proposed diff: {state.result.targetPath ?? "src/index.js"}</h4><pre className="replacement">{state.result.diff}</pre>
+          <h4>Proposed replacement: {state.result.targetPath ?? "src/index.js"}</h4><pre className="replacement">{state.result.replacement}</pre>
         </>}
       </section>}
     </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>Open a brief from a conversation to see it here.</p><span>NOTHING HERE YET</span></div>}

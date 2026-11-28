@@ -77,6 +77,20 @@ const { execFileSync } = require('node:child_process');
     assert.equal(await fs.readFile(path.join(folder, 'src/index.js'), 'utf8'), 'tested\n');
     assert.equal(git('diff', '--cached', '--name-only'), '');
     assert.ok((await apply(passed.applyToken)).error);
+    const selfFolder = await app.evaluate(async ({ app, dialog }) => {
+      const root = await process.getBuiltinModule('fs/promises').realpath(app.getAppPath());
+      const req = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
+      req('./dist-electron/self-engineer.js').engineerSelf = async (...args) => { globalThis.selfArgs = args; return { synthetic: 'self' }; };
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+      dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 1 }; };
+      return root;
+    });
+    assert.equal((await page.evaluate(() => window.projectFolder.choose())).kind, 'self');
+    assert.ok((await invoke({ folder: selfFolder, brief: 'change' })).error);
+    assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath: '../package.json' })).error);
+    assert.deepEqual((await invoke({ folder: selfFolder, brief: 'change', targetPath: 'src/Canvas.tsx' })).result, { synthetic: 'self' });
+    assert.deepEqual(await app.evaluate(() => globalThis.selfArgs), [selfFolder, 'change', 'src/Canvas.tsx', selfFolder]);
+    assert.match((await app.evaluate(() => globalThis.confirmOptions.detail)), /committed src\/Canvas\.tsx.*local Ollama/s);
     console.log('Engineer IPC tests passed');
   } finally { await app.close(); await fs.rm(folder, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

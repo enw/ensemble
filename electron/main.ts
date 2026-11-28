@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askPM, validateTurns } from './pm';
 import { engineer } from './engineer';
+import { engineerSelf, selfTargets } from './self-engineer';
 import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 
@@ -11,11 +12,12 @@ const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Rec
 
 const approvedFolders = new WeakMap<Electron.WebContents, Set<string>>();
 
-function approveFolder(sender: Electron.WebContents, folder: { name: string; path: string }) {
+async function approveFolder(sender: Electron.WebContents, folder: { name: string; path: string }) {
   let folders = approvedFolders.get(sender);
   if (!folders) { folders = new Set(); approvedFolders.set(sender, folders); }
   folders.add(folder.path);
-  return folder;
+  const self = folder.path === await realpath(app.getAppPath());
+  return self ? { ...folder, kind: 'self' as const } : folder;
 }
 
 function authorizedWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
@@ -49,9 +51,10 @@ let engineerBusy = false;
 let applyBusy = false;
 ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   const window = authorizedWindow(event);
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
-      Object.keys(payload).sort().join(',') !== 'brief,folder') throw new Error('Invalid engineer request.');
-  const { folder, brief } = payload as { folder: unknown; brief: unknown };
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid engineer request.');
+  const keys = Object.keys(payload).sort().join(',');
+  if (keys !== 'brief,folder' && keys !== 'brief,folder,targetPath') throw new Error('Invalid engineer request.');
+  const { folder, brief, targetPath } = payload as { folder: unknown; brief: unknown; targetPath?: unknown };
   if (typeof folder !== 'string' || !approvedFolders.get(event.sender)?.has(folder) ||
       typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 16000) throw new Error('Invalid engineer request.');
   if (engineerBusy || applyBusy) throw new Error('An engineer request or apply is already running.');
@@ -59,9 +62,13 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   try {
     const current = await directory(folder);
     if (current.path !== folder) throw new Error('Project folder has changed.');
+    const self = current.path === await realpath(app.getAppPath());
+    if (self ? typeof targetPath !== 'string' || !selfTargets.includes(targetPath) || keys !== 'brief,folder,targetPath' : keys !== 'brief,folder') throw new Error('Invalid engineer request.');
+    const target = self ? targetPath as string : 'src/index.js';
+    const disclosure = self ? `The brief and committed ${target} will be sent to local Ollama. A committed renderer snapshot will be built and smoke tested offline in Docker; no feature-specific tests are guaranteed.` : "The brief and committed candidate source (src/index.js) and test (test/index.js) will be sent to local Ollama. The project's build and test scripts will execute in Docker.";
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Engineer run',
-      message: 'Run Engineer on this project?', detail: `Project: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nThe brief and committed candidate source (src/index.js) and test (test/index.js) will be sent to local Ollama. The project's build and test scripts will execute in Docker.`,
+      message: 'Run Engineer on this project?', detail: `Project: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nTarget: ${target}\n\n${disclosure}`,
       buttons: ['Cancel', 'Run Engineer'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (result.response !== 1) return null;
@@ -69,9 +76,9 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     if (confirmed.path !== folder) throw new Error('Project folder has changed.');
     receipts.delete(event.sender);
     const root = await rootIdentity(folder);
-    const candidate = await engineer(folder, brief);
+    const candidate = self ? await engineerSelf(folder, brief, target, app.getAppPath()) : await engineer(folder, brief);
     if (candidate.build?.status === 'passed' && candidate.test?.status === 'passed') {
-      const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement);
+      const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement, target);
       const token = randomUUID();
       receipts.set(event.sender, { token, receipt, busy: false });
       return { ...candidate, applyToken: token };
@@ -89,7 +96,7 @@ ipcMain.handle('engineer:apply', async (event, token: unknown) => {
   try {
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Apply change', message: 'Apply the reviewed change?',
-      detail: `Project: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, 'src/index.js')}\n\nOnly this file will be replaced. Nothing will be staged or committed.`,
+      detail: `Project: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, entry.receipt.targetPath)}\n\nOnly this file will be replaced. Nothing will be staged or committed.`,
       buttons: ['Cancel', 'Apply change'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (result.response !== 1) return { applied: false };
