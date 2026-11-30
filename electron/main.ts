@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askPM, validateTurns } from './pm';
-import { plan, run } from './engineer/run';
+import { plan, run, targets } from './engineer/run';
 import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 
@@ -15,8 +15,7 @@ async function approveFolder(sender: Electron.WebContents, folder: { name: strin
   let folders = approvedFolders.get(sender);
   if (!folders) { folders = new Set(); approvedFolders.set(sender, folders); }
   folders.add(folder.path);
-  const self = folder.path === await realpath(app.getAppPath());
-  return self ? { ...folder, kind: 'self' as const } : folder;
+  return { ...folder, targets: await targets(folder.path, app.getAppPath()) };
 }
 
 function authorizedWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
@@ -51,9 +50,8 @@ let applyBusy = false;
 ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   const window = authorizedWindow(event);
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid engineer request.');
-  const keys = Object.keys(payload).sort().join(',');
-  if (keys !== 'brief,folder' && keys !== 'brief,folder,targetPath') throw new Error('Invalid engineer request.');
-  const { folder, brief, targetPath } = payload as { folder: unknown; brief: unknown; targetPath?: unknown };
+  if (Object.keys(payload).sort().join(',') !== 'brief,folder,targetPath') throw new Error('Invalid engineer request.');
+  const { folder, brief, targetPath } = payload as { folder: unknown; brief: unknown; targetPath: unknown };
   if (typeof folder !== 'string' || !approvedFolders.get(event.sender)?.has(folder) ||
       typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 16000) throw new Error('Invalid engineer request.');
   if (engineerBusy || applyBusy) throw new Error('An engineer request or apply is already running.');
@@ -61,9 +59,7 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   try {
     const current = await directory(folder);
     if (current.path !== folder) throw new Error('Project folder has changed.');
-    const self = current.path === await realpath(app.getAppPath());
-    if (self !== (keys === 'brief,folder,targetPath')) throw new Error('Invalid engineer request.');
-    const planned = await plan(current.path, self ? targetPath : 'src/index.js', app.getAppPath()).catch(() => { throw new Error('Invalid engineer request.'); });
+    const planned = await plan(current.path, targetPath, app.getAppPath()).catch(() => { throw new Error('Invalid engineer request.'); });
     const { target, disclosure } = planned;
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Engineer run',

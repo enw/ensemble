@@ -29,11 +29,14 @@ const { execFileSync } = require('node:child_process');
       try { return { result: await window.localEngineer.run(request) }; }
       catch (error) { return { error: error.message }; }
     }, request);
+    const targetPath = 'src/index.js';
+    assert.ok((await invoke({ folder, brief: 'change', targetPath })).error);
+    assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, [targetPath]);
+    assert.ok((await invoke({ folder, brief: 'change', targetPath, extra: true })).error);
     assert.ok((await invoke({ folder, brief: 'change' })).error);
-    await page.evaluate(() => window.projectFolder.choose());
-    assert.ok((await invoke({ folder, brief: 'change', extra: true })).error);
-    assert.ok((await invoke({ folder, brief: ' ' })).error);
-    assert.equal((await invoke({ folder, brief: 'change' })).result, null);
+    assert.ok((await invoke({ folder, brief: 'change', targetPath: 'test/index.js' })).error);
+    assert.ok((await invoke({ folder, brief: ' ', targetPath })).error);
+    assert.equal((await invoke({ folder, brief: 'change', targetPath })).result, null);
     const options = await app.evaluate(() => globalThis.confirmOptions);
     assert.ok(options.detail.includes(folder));
     assert.ok(options.detail.includes('Brief:\nchange\n'));
@@ -44,11 +47,11 @@ const { execFileSync } = require('node:child_process');
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = () => new Promise((resolve) => { globalThis.confirm = resolve; });
     });
-    const pending = invoke({ folder, brief: 'change' });
+    const pending = invoke({ folder, brief: 'change', targetPath });
     await app.evaluate(() => new Promise((resolve) => {
       const wait = () => globalThis.confirm ? resolve() : setTimeout(wait, 10); wait();
     }));
-    assert.ok((await invoke({ folder, brief: 'other' })).error);
+    assert.ok((await invoke({ folder, brief: 'other', targetPath })).error);
     await app.evaluate(() => globalThis.confirm({ response: 1 }));
     assert.deepEqual((await pending).result, { synthetic: true });
     assert.deepEqual(await app.evaluate(() => globalThis.calls), [[folder, 'src/index.js', 'change']]);
@@ -58,12 +61,12 @@ const { execFileSync } = require('node:child_process');
       engine.run = async () => ({ commit, replacement: 'tested\n', diff: 'diff', build: { status: globalThis.status === 'test-failed' ? 'passed' : globalThis.status }, test: { status: globalThis.status === 'test-failed' ? 'failed' : 'passed' } });
       dialog.showMessageBox = async () => ({ response: 1 });
     }, commit);
-    const failed = (await invoke({ folder, brief: 'change' })).result;
+    const failed = (await invoke({ folder, brief: 'change', targetPath })).result;
     assert.equal(failed.applyToken, undefined);
     await app.evaluate(() => { globalThis.status = 'test-failed'; });
-    assert.equal((await invoke({ folder, brief: 'change' })).result.applyToken, undefined);
+    assert.equal((await invoke({ folder, brief: 'change', targetPath })).result.applyToken, undefined);
     await app.evaluate(() => { globalThis.status = 'passed'; });
-    const passed = (await invoke({ folder, brief: 'change' })).result;
+    const passed = (await invoke({ folder, brief: 'change', targetPath })).result;
     assert.ok(passed.applyToken);
     const apply = (token) => page.evaluate(async (token) => {
       try { return await window.localEngineer.apply(token); } catch (error) { return { error: error.message }; }
@@ -85,7 +88,8 @@ const { execFileSync } = require('node:child_process');
       dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 1 }; };
       return root;
     });
-    assert.equal((await page.evaluate(() => window.projectFolder.choose())).kind, 'self');
+    assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, ['src/main.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/ProposalPicker.tsx', 'src/style.css']);
+    assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change' })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath: '../package.json' })).error);
     assert.deepEqual((await invoke({ folder: selfFolder, brief: 'change', targetPath: 'src/Canvas.tsx' })).result, { synthetic: 'self' });

@@ -9,7 +9,7 @@ import {
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { ProposalPicker, type Proposal } from "./ProposalPicker";
-import { Canvas, type Brief, type EngineerResult } from "./Canvas";
+import { Canvas, type Brief, type EngineerResult, type Project } from "./Canvas";
 
 type Message = {
   id: number;
@@ -26,16 +26,16 @@ type Conversation = {
   briefs: Brief[];
   busy?: boolean;
   error?: string;
-  project?: { name: string; path: string; kind?: "self" };
+  project?: Project;
   projectError?: string;
 };
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
   interface Window {
-    localEngineer: { run: (request: { folder: string; brief: string; targetPath?: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
+    localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
-    projectFolder: { choose: () => Promise<Conversation["project"] | null>; drop: (file: File) => Promise<Conversation["project"]> };
+    projectFolder: { choose: () => Promise<Project | null>; drop: (file: File) => Promise<Project> };
   }
 }
 

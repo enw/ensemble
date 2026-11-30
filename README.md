@@ -26,7 +26,10 @@ npm run test:smoke
 npm run test:project
 npm run test:live
 npm run test:engineer
+npm run test:renderer-lane
 ```
+
+`test:renderer-lane` runs the self-repository lane against committed HEAD with a mocked model response and real Docker; it needs the prepared renderer image described below.
 
 ## Renderer validation preparation
 
