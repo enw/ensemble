@@ -35,6 +35,16 @@ const path = require('node:path');
     await message.fill('Example request');
     await page.getByRole('button', { name: 'Send message' }).click();
     await page.getByRole('button', { name: 'Open brief' }).click();
+    // Copy brief sends the brief's text to the OS clipboard; the test records it instead of overwriting the real one.
+    await app.evaluate(({ clipboard }) => { clipboard.writeText = (text) => { globalThis.copiedText = text; }; });
+    await page.getByRole('button', { name: 'Copy brief' }).click();
+    await page.getByText('Brief copied', { exact: true }).waitFor();
+    const heading = await page.locator('.canvas-brief h3').textContent();
+    const copiedText = await app.evaluate(() => globalThis.copiedText);
+    assert.match(copiedText, /^Title: .+\nOutcome: .+\nScope: .+\nHow to check: .+$/);
+    assert.equal(copiedText.split('\n')[0], `Title: ${heading}`);
+    for (const invalid of ['', ' ', 'x'.repeat(16001), 7]) assert.equal(await page.evaluate((text) => window.systemClipboard.writeText(text).then(() => false, () => true), invalid), true);
+    assert.equal(await app.evaluate(() => globalThis.copiedText), copiedText);
     await message.fill('Unfinished draft');
     await picker.click();
     await page.getByRole('button', { name: 'Sample proposal: Search notes', exact: true }).click();

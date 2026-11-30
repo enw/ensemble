@@ -36,6 +36,7 @@ declare global {
     localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
     projectFolder: { choose: () => Promise<Project | null>; drop: (file: File) => Promise<Project> };
+    systemClipboard: { writeText: (text: string) => Promise<void> };
   }
 }
 

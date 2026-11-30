@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('localEngineer', {
   apply: (token: unknown) => ipcRenderer.invoke('engineer:apply', token),
 });
 
+contextBridge.exposeInMainWorld('systemClipboard', {
+  writeText: (text: unknown) => ipcRenderer.invoke('clipboard:write', text),
+});
+
 contextBridge.exposeInMainWorld('localPM', {
   ask: (turns: unknown) => ipcRenderer.invoke('pm:ask', turns),
 });

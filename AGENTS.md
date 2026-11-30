@@ -29,7 +29,7 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | Path | Role |
 |---|---|
 | `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
-| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer` |
+| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard` |
 | `electron/pm.ts` | Live PM prompt and strict validation of turns and replies |
 | `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
 | `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |

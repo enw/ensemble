@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -100,6 +100,12 @@ ipcMain.handle('engineer:apply', async (event, token: unknown) => {
     if (receipts.get(event.sender) === entry) receipts.delete(event.sender);
     return { applied: true };
   } finally { entry.busy = false; applyBusy = false; }
+});
+
+ipcMain.handle('clipboard:write', (event, text: unknown) => {
+  authorizedWindow(event);
+  if (typeof text !== 'string' || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 16000) throw new Error('Invalid clipboard text.');
+  clipboard.writeText(text);
 });
 
 let busy = false;

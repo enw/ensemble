@@ -9,9 +9,17 @@ type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null;
 export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string };
 export type Project = { name: string; path: string; targets: string[] };
 
+/** The brief as plain text: what Copy brief puts on the clipboard and what the Engineer receives. */
+function briefText(brief: Brief): string {
+  return brief.live
+    ? `Title: ${brief.title}\nChanges: ${brief.scope}\nStays the same: ${brief.staysSame}\nChecks: ${brief.check}`
+    : `Title: ${brief.title}\nOutcome: ${brief.outcome}\nScope: ${brief.scope}\nHow to check: ${brief.check}`;
+}
+
 export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
   const [targetPath, setTargetPath] = useState(folder?.targets[0] ?? "");
   const [state, setState] = useState<{ busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean }>({});
+  const [copied, setCopied] = useState<{ brief: Brief; note: string }>();
   const current = useRef(true);
   useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
 
@@ -19,11 +27,17 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
     if (!brief?.live || !folder || state.busy) return;
     setState({ busy: true });
     try {
-      const result = await window.localEngineer.run({ folder: folder.path, brief: `Title: ${brief.title}\nChanges: ${brief.scope}\nStays the same: ${brief.staysSame}\nChecks: ${brief.check}`, targetPath });
+      const result = await window.localEngineer.run({ folder: folder.path, brief: briefText(brief), targetPath });
       if (current.current) setState(result ? { result } : {});
     } catch (error) {
       if (current.current) setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
     }
+  }
+
+  async function copy() {
+    if (!brief) return;
+    const note = await window.systemClipboard.writeText(briefText(brief)).then(() => "Brief copied", () => "Could not copy the brief");
+    if (current.current) setCopied({ brief, note });
   }
 
   async function apply() {
@@ -47,6 +61,7 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
       <h4>{brief.live ? "Changes" : "Scope"}</h4><p>{brief.scope}</p>
       {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
       <h4>How to check</h4><p>{brief.check}</p>
+      <p className="copy-brief"><button type="button" onClick={() => void copy()}>Copy brief</button> <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
       {brief.live && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose an active project folder to implement this.</p>}
