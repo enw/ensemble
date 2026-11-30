@@ -109,13 +109,13 @@ function Navigation({
         <div className="section-label">WORKSPACE</div>
         <div className="nav-item active">
           <MessageSquare size={16} aria-hidden="true" />
-          <span>Conversations</span>
+          <span>Projects</span>
           <span className="nav-count">{conversations.length}</span>
         </div>
       </div>
       <nav
         className="nav-section conversations"
-        aria-label="Conversations"
+        aria-label="Projects"
       >
         <div className="section-label">RECENT</div>
         {conversations.map((conversation) => (
@@ -181,7 +181,7 @@ function Chat({
     <main className="chat" aria-labelledby="chat-title">
       <header className="chat-header">
         <div>
-          <div className="eyebrow">CONVERSATION</div>
+          <div className="eyebrow">PROJECT</div>
           <h1 id="chat-title">{conversation.title}</h1>
         </div>
         <div className="chat-header-actions">
@@ -390,7 +390,7 @@ function App() {
 
   return (
     <>
-    {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this conversation</div>}
+    {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
     <Workspace
       panels={{
         Navigation: (

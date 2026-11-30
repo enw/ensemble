@@ -14,6 +14,9 @@ const path = require('node:path');
     assert.equal(preferences.contextIsolation, true);
     assert.equal(preferences.nodeIntegration, false);
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
+    // The navigation calls its entries Projects; the old label is gone.
+    assert.equal(await page.getByRole('navigation', { name: 'Projects' }).count(), 1);
+    assert.equal(await page.getByText(/conversations/i).count(), 0);
     const picker = page.getByRole('button', { name: /My workspace/ });
     assert.equal(await picker.getAttribute('aria-expanded'), 'false');
     assert.equal(await page.getByRole('button', { name: 'Sample proposal: Sort bookmarks', exact: true }).count(), 0);

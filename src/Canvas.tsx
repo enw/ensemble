@@ -82,7 +82,7 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer }: { br
           <h4>Proposed replacement: {targetPath}</h4><pre className="replacement">{state.result.replacement}</pre>
         </>}
       </section>}
-    </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>Open a brief from a conversation to see it here.</p><span>NOTHING HERE YET</span></div>}
+    </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>Open a brief from a project to see it here.</p><span>NOTHING HERE YET</span></div>}
     <div className="canvas-footer">A little room to think.</div>
   </aside>;
 }
