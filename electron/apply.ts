@@ -5,7 +5,6 @@ import { git } from './git';
 
 type Identity = { dev: number; ino: number };
 function same(a: Identity, b: Identity) { return a.dev === b.dev && a.ino === b.ino; }
-const allowedTargets = new Set(['src/index.js', 'src/main.tsx', 'src/Canvas.tsx', 'src/ProposalPicker.tsx', 'src/Workspace.tsx', 'src/style.css']);
 export type Receipt = { folder: string; root: Identity; gitDir: string; gitIdentity: Identity; src: Identity; target: Identity; targetPath: string; commit: string; baseline: Buffer; replacement: Buffer };
 
 export async function rootIdentity(folder: string): Promise<Identity> {
@@ -15,9 +14,9 @@ export async function rootIdentity(folder: string): Promise<Identity> {
   return root;
 }
 
-/** The baseline is always read from Git, never from the renderer. */
-export async function makeReceipt(folder: string, root: Identity, commit: string, replacement: string, targetPath = 'src/index.js'): Promise<Receipt> {
-  if (!allowedTargets.has(targetPath)) throw new Error('Unsupported source path.');
+/** The baseline is always read from Git, never from the renderer. The target must be one the lane allows, directly inside src. */
+export async function makeReceipt(folder: string, root: Identity, commit: string, replacement: string, targetPath: string, allowed: readonly string[]): Promise<Receipt> {
+  if (!allowed.includes(targetPath) || !/^src\/[^/\\]+$/.test(targetPath)) throw new Error('Unsupported source path.');
   if (!/^[a-f0-9]{40,64}$/.test(commit) || !same(root, await rootIdentity(folder))) throw new Error('Project changed during the run; run Engineer again.');
   const baseline = await git(folder, 'show', `${commit}:${targetPath}`);
   if (baseline.length > 128 * 1024 || Buffer.byteLength(replacement) > 128 * 1024) throw new Error('Invalid candidate.');
@@ -31,7 +30,6 @@ export async function makeReceipt(folder: string, root: Identity, commit: string
 
 async function validate(receipt: Receipt) {
   const { folder, root, commit, baseline, targetPath } = receipt;
-  if (!allowedTargets.has(targetPath)) throw new Error('Unsupported source path.');
   if (!same(root, await rootIdentity(folder))) throw new Error('Project folder was replaced.');
   const gitDir = await realpath((await git(folder, 'rev-parse', '--absolute-git-dir')).toString().trim());
   if (gitDir !== receipt.gitDir || !same(receipt.gitIdentity, await lstat(gitDir))) throw new Error('Repository was replaced.');

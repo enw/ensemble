@@ -3,8 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askPM, validateTurns } from './pm';
-import { engineer } from './engineer';
-import { engineerSelf, selfTargets } from './self-engineer';
+import { plan, run } from './engineer/run';
 import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 
@@ -63,9 +62,9 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     const current = await directory(folder);
     if (current.path !== folder) throw new Error('Project folder has changed.');
     const self = current.path === await realpath(app.getAppPath());
-    if (self ? typeof targetPath !== 'string' || !selfTargets.includes(targetPath) || keys !== 'brief,folder,targetPath' : keys !== 'brief,folder') throw new Error('Invalid engineer request.');
-    const target = self ? targetPath as string : 'src/index.js';
-    const disclosure = self ? `The brief and committed ${target} will be sent to local Ollama. A committed renderer snapshot will be built and smoke tested offline in Docker; no feature-specific tests are guaranteed.` : "The brief and committed candidate source (src/index.js) and test (test/index.js) will be sent to local Ollama. The project's build and test scripts will execute in Docker.";
+    if (self !== (keys === 'brief,folder,targetPath')) throw new Error('Invalid engineer request.');
+    const planned = await plan(current.path, self ? targetPath : 'src/index.js', app.getAppPath()).catch(() => { throw new Error('Invalid engineer request.'); });
+    const { target, disclosure } = planned;
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Engineer run',
       message: 'Run Engineer on this project?', detail: `Project: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nTarget: ${target}\n\n${disclosure}`,
@@ -76,9 +75,9 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     if (confirmed.path !== folder) throw new Error('Project folder has changed.');
     receipts.delete(event.sender);
     const root = await rootIdentity(folder);
-    const candidate = self ? await engineerSelf(folder, brief, target, app.getAppPath()) : await engineer(folder, brief);
+    const candidate = await run(planned, brief);
     if (candidate.build?.status === 'passed' && candidate.test?.status === 'passed') {
-      const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement, target);
+      const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement, target, planned.lane.targets);
       const token = randomUUID();
       receipts.set(event.sender, { token, receipt, busy: false });
       return { ...candidate, applyToken: token };

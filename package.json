@@ -25,7 +25,8 @@
     "test:smoke": "npm run build && node tests/smoke.cjs",
     "test:project": "npm run build && node tests/project.cjs",
     "test:live": "npm run build && node tests/live.cjs",
-    "test:engineer": "npm run build && node tests/candidate.cjs && node tests/apply.cjs && node tests/engineer.cjs && node tests/engineer-ipc.cjs && node tests/engineer-ui.cjs",
+    "test:engineer": "npm run build && node tests/engineer-run.cjs && node tests/lane-three-file.cjs && node tests/lane-renderer.cjs && node tests/apply.cjs && node tests/engineer-ipc.cjs && node tests/engineer-ui.cjs",
+    "test:renderer-lane": "npm run build && node tests/lane-renderer-docker.cjs",
     "start": "npm run build && electron ."
   }
 }

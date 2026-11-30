@@ -19,9 +19,9 @@ const { execFileSync } = require('node:child_process');
     const page = await app.firstWindow();
     await app.evaluate(({ app, dialog }, folder) => {
       const requireFromApp = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
-      const engine = requireFromApp('./dist-electron/engineer.js');
+      const engine = requireFromApp('./dist-electron/engineer/run.js');
       globalThis.calls = [];
-      engine.engineer = async (...args) => { globalThis.calls.push(args); return { synthetic: true }; };
+      engine.run = async (plan, brief) => { globalThis.calls.push([plan.folder, plan.target, brief]); return { synthetic: true }; };
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
       dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 0 }; };
     }, folder);
@@ -51,11 +51,11 @@ const { execFileSync } = require('node:child_process');
     assert.ok((await invoke({ folder, brief: 'other' })).error);
     await app.evaluate(() => globalThis.confirm({ response: 1 }));
     assert.deepEqual((await pending).result, { synthetic: true });
-    assert.deepEqual(await app.evaluate(() => globalThis.calls), [[folder, 'change']]);
+    assert.deepEqual(await app.evaluate(() => globalThis.calls), [[folder, 'src/index.js', 'change']]);
     await app.evaluate(({ app, dialog }, commit) => {
-      const engine = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/engineer.js');
+      const engine = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/engineer/run.js');
       globalThis.status = 'failed';
-      engine.engineer = async () => ({ commit, replacement: 'tested\n', diff: 'diff', build: { status: globalThis.status === 'test-failed' ? 'passed' : globalThis.status }, test: { status: globalThis.status === 'test-failed' ? 'failed' : 'passed' } });
+      engine.run = async () => ({ commit, replacement: 'tested\n', diff: 'diff', build: { status: globalThis.status === 'test-failed' ? 'passed' : globalThis.status }, test: { status: globalThis.status === 'test-failed' ? 'failed' : 'passed' } });
       dialog.showMessageBox = async () => ({ response: 1 });
     }, commit);
     const failed = (await invoke({ folder, brief: 'change' })).result;
@@ -80,7 +80,7 @@ const { execFileSync } = require('node:child_process');
     const selfFolder = await app.evaluate(async ({ app, dialog }) => {
       const root = await process.getBuiltinModule('fs/promises').realpath(app.getAppPath());
       const req = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
-      req('./dist-electron/self-engineer.js').engineerSelf = async (...args) => { globalThis.selfArgs = args; return { synthetic: 'self' }; };
+      req('./dist-electron/engineer/run.js').run = async (plan, brief) => { globalThis.selfArgs = [plan.folder, plan.target, brief]; return { synthetic: 'self' }; };
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 1 }; };
       return root;
@@ -89,7 +89,7 @@ const { execFileSync } = require('node:child_process');
     assert.ok((await invoke({ folder: selfFolder, brief: 'change' })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath: '../package.json' })).error);
     assert.deepEqual((await invoke({ folder: selfFolder, brief: 'change', targetPath: 'src/Canvas.tsx' })).result, { synthetic: 'self' });
-    assert.deepEqual(await app.evaluate(() => globalThis.selfArgs), [selfFolder, 'change', 'src/Canvas.tsx', selfFolder]);
+    assert.deepEqual(await app.evaluate(() => globalThis.selfArgs), [selfFolder, 'src/Canvas.tsx', 'change']);
     assert.match((await app.evaluate(() => globalThis.confirmOptions.detail)), /committed src\/Canvas\.tsx.*local Ollama/s);
     console.log('Engineer IPC tests passed');
   } finally { await app.close(); await fs.rm(folder, { recursive: true, force: true }); }
