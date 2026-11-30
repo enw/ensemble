@@ -171,6 +171,12 @@ function Chat({
     event.preventDefault();
     onSend();
   }
+  /** Return alone sends; Return with any modifier keeps the textarea's own behavior. */
+  function sendOnReturn(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onSend();
+  }
   return (
     <main className="chat" aria-labelledby="chat-title">
       <header className="chat-header">
@@ -247,6 +253,7 @@ function Chat({
               placeholder="Describe what you’d like to work on…"
               value={conversation.draft}
               onChange={(event) => onDraftChange(event.target.value)}
+              onKeyDown={sendOnReturn}
             />
             <div className="composer-bottom">
               <span>Start with an idea, big or small</span>

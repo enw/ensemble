@@ -32,8 +32,17 @@ const path = require('node:path');
     assert.equal(await page.getByText('Space for the details').count(), 1);
     await picker.click();
     assert.equal(await picker.getAttribute('aria-expanded'), 'false');
-    await message.fill('Example request');
-    await page.getByRole('button', { name: 'Send message' }).click();
+    // Return alone sends and empties the composer; Shift+Return and Command+Return do not send.
+    await message.fill('Example');
+    await message.press('Shift+Enter');
+    await message.press('Meta+Enter');
+    assert.equal(await page.getByRole('button', { name: 'Open brief' }).count(), 0);
+    assert.equal(await message.inputValue(), 'Example\n');
+    await message.pressSequentially('request');
+    await message.press('Enter');
+    await page.getByText('Example\nrequest', { exact: true }).waitFor();
+    assert.equal(await message.inputValue(), '');
+    assert.equal(await message.evaluate((element) => element === document.activeElement && element.selectionStart === 0 && element.selectionEnd === 0), true);
     await page.getByRole('button', { name: 'Open brief' }).click();
     // Copy brief sends the brief's text to the OS clipboard; the test records it instead of overwriting the real one.
     await app.evaluate(({ clipboard }) => { clipboard.writeText = (text) => { globalThis.copiedText = text; }; });
