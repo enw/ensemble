@@ -118,6 +118,8 @@ ipcMain.handle('pm:ask', async (event, payload: unknown) => {
   try { return await askPM(turns); } finally { busy = false; }
 });
 
+const icon = path.join(__dirname, '../assets/icon.png');
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1440,
@@ -126,6 +128,7 @@ function createWindow() {
     minHeight: 620,
     backgroundColor: '#f7f7f4',
     title: 'Ensemble',
+    icon,
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -140,6 +143,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // An unpackaged app has no bundle icon, so the Dock icon is set at launch.
+  app.dock?.setIcon(icon);
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

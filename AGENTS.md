@@ -38,6 +38,7 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
 | `src/` | React renderer; `main.tsx` owns conversation state, `Workspace.tsx` owns layout |
+| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
 ## Invariants
