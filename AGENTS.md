@@ -11,7 +11,7 @@ npm run typecheck       # renderer and main-process tsconfigs
 npm run build           # typecheck + vite build (dist/) + tsc (dist-electron/)
 npm run test:smoke      # scripted workspace flow in real Electron
 npm run test:project    # folder choose/drop
-npm run test:live       # Live PM with an injected in-process transport
+npm run test:live       # local model adapter, then Live PM with an in-memory model
 npm run test:engineer   # Engineer run, both lanes, apply, IPC and UI
 npm run test:renderer-lane  # renderer lane against real Docker
 ```
@@ -19,8 +19,9 @@ npm run test:renderer-lane  # renderer lane against real Docker
 - Tests are plain Node scripts using `node:assert` and `playwright-core`; there is no test runner, linter or formatter. Each `test:*` script rebuilds first because tests import from `dist-electron/` and launch the built app.
 - `test:engineer` needs a local Docker daemon and the already-pulled `node:26-bookworm-slim` image, for `tests/lane-three-file.cjs` only.
 - `test:renderer-lane` reads committed HEAD of this checkout, so commit first, and needs `npm run prepare:renderer`.
-- Test the Engineer through `plan` and `run` in `electron/engineer/run.ts`. `run` accepts a fake `sandbox` and `askModel`, and a plan can carry a fake lane; see `tests/engineer-run.cjs`. Do not patch `child_process` or `http` to reach it.
-- No test contacts Ollama. The Electron tests replace `dialog`, the `run` export or `http.request` inside the Electron process.
+- Test the Engineer through `plan` and `run` in `electron/engineer/run.ts`. `run` accepts a fake `sandbox` and `model`, and a plan can carry a fake lane; see `tests/engineer-run.cjs`. Do not patch `child_process` or `http` to reach it.
+- Substitute the model with `inMemoryModel` from `electron/local-model.ts`: pass it to `askPM` or `run`, or assign it to the module's `askLocalModel` export inside the Electron process. Only `tests/local-model.cjs` replaces `http.request`, to test the loopback adapter itself.
+- No test contacts Ollama. The Electron tests replace `dialog`, the `run` export or the `askLocalModel` export inside the Electron process.
 - A running app does not hot reload. Rebuild and relaunch to see a change.
 
 ## Layout
@@ -29,7 +30,8 @@ npm run test:renderer-lane  # renderer lane against real Docker
 |---|---|
 | `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
 | `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer` |
-| `electron/pm.ts` | Live PM request and strict validation of turns and replies |
+| `electron/pm.ts` | Live PM prompt and strict validation of turns and replies |
+| `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
 | `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |
 | `electron/engineer/lanes/` | What differs per project shape: `three-file.ts` and `renderer.ts` (the self-repository lane) |
 | `electron/engineer/sandbox.ts` | The one container policy: offline, non-root, bounded, never pulls |
@@ -65,6 +67,6 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 - No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image.
 - Validate untrusted values (IPC payloads, model output) by exact key set and bounded size, and reject rather than coerce.
 - Keep files under 500 lines. `src/main.tsx` is close; split by responsibility before adding much to it.
-- The Ollama request code exists twice, in `pm.ts` and `engineer/run.ts`. Extract a shared local model module rather than adding a third copy.
+- Every model request goes through `electron/local-model.ts`. Callers pass their own response size cap and validate the reply's shape themselves.
 - Update README.md when user-visible behavior, limits or disclosures change; its consent and data-flow statements must stay true.
 - Conventional commit subjects that state the user-visible outcome, e.g. `feat: apply a tested change to the selected project`.

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { run } = require('../dist-electron/engineer/run.js');
+const { inMemoryModel } = require('../dist-electron/local-model.js');
 
 // The pipeline through its interface, with a fake lane, a fake sandbox and a fake model: no Docker, no Ollama.
 (async () => {
@@ -26,9 +27,9 @@ const { run } = require('../dist-electron/engineer/run.js');
     test: { script: 'test' },
   };
   const plan = { folder: root, target: 'src/a.txt', disclosure: 'disclosure', lane };
-  let requests = [];
   let reply = { text: 'new\n' };
-  const askModel = async (request) => { requests.push(request); return reply; };
+  const model = inMemoryModel(() => reply);
+  const { requests } = model;
   let steps = [];
   let outer;
   let buildStatus = 'passed';
@@ -47,7 +48,7 @@ const { run } = require('../dist-electron/engineer/run.js');
       return { status, exitCode: status === 'passed' ? 0 : 1, output: step.script };
     },
   };
-  const attempt = (brief, overrides = {}) => run({ ...plan, ...overrides }, brief, { sandbox, askModel });
+  const attempt = (brief, overrides = {}) => run({ ...plan, ...overrides }, brief, { sandbox, model });
   try {
     fs.mkdirSync(path.join(root, 'src')); fs.mkdirSync(path.join(root, 'notes'));
     fs.writeFileSync(path.join(root, 'src/a.txt'), 'old\n');
@@ -66,7 +67,7 @@ const { run } = require('../dist-electron/engineer/run.js');
 
     // A passing run sees committed content only, checks build then test, and cleans up.
     const result = await attempt('Change old to new.');
-    assert.deepEqual(requests[0].input, { brief: 'Change old to new.', texts: ['old\n', 'note\n'] });
+    assert.deepEqual(requests[0], { system: 's', schema: {}, options: {}, maxResponse: 512 * 1024, messages: [{ role: 'user', content: JSON.stringify({ brief: 'Change old to new.', texts: ['old\n', 'note\n'] }) }] });
     assert.match(result.commit, /^[a-f0-9]{40,64}$/);
     assert.equal(result.replacement, 'new\n');
     assert.equal(result.targetPath, 'src/a.txt');
@@ -102,7 +103,7 @@ const { run } = require('../dist-electron/engineer/run.js');
     lane.verify = async () => image;
 
     // A source larger than the lane allows, or containing a secret, is never sent.
-    requests = [];
+    requests.length = 0;
     fs.writeFileSync(path.join(root, 'src/a.txt'), `${'x'.repeat(80)}\n`);
     commit('large');
     await assert.rejects(attempt('Change old to new.'), /too large/);

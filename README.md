@@ -62,4 +62,4 @@ The existing test initially fails. Select the printed project path in Ensemble a
 
 `test:engineer` uses synthetic fixtures and a mocked model response; its Docker checks require the same local daemon and image.
 
-The scripted smoke test launches Electron and exercises the sample workflow. The project test uses synthetic temporary folders and a mocked native chooser. The live IPC test injects a deterministic transport into the test Electron process: it does not contact or change Ollama. Neither test needs credentials or private data.
+The scripted smoke test launches Electron and exercises the sample workflow. The project test uses synthetic temporary folders and a mocked native chooser. The live IPC test substitutes a deterministic in-memory model inside the test Electron process: it does not contact or change Ollama. Neither test needs credentials or private data.

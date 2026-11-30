@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { plan, run, targets } = require('../dist-electron/engineer/run.js');
+const { inMemoryModel } = require('../dist-electron/local-model.js');
 const { threeFileLane } = require('../dist-electron/engineer/lanes/three-file.js');
 
 // The three-file lane end to end against real Docker (node:26-bookworm-slim), with a fake model.
@@ -13,8 +14,8 @@ const { threeFileLane } = require('../dist-electron/engineer/lanes/three-file.js
   const commit = (message) => git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', message);
   const trustedRoot = path.resolve(__dirname, '..');
   let replacement = "module.exports = 'new';\n";
-  let requests = [];
-  const askModel = async (request) => { requests.push(request); return { replacement }; };
+  const model = inMemoryModel(() => ({ replacement }));
+  const { requests } = model;
   try {
     assert.throws(() => threeFileLane.applyEdit('a', { replacement: 'a' }), /no change/i);
     assert.throws(() => threeFileLane.applyEdit('a', { replacement: 'b', extra: 1 }), /Invalid model response/);
@@ -36,8 +37,8 @@ const { threeFileLane } = require('../dist-electron/engineer/lanes/three-file.js
     const planned = await plan(root, 'src/index.js', trustedRoot);
     assert.match(planned.disclosure, /src\/index\.js.*test\/index\.js.*sent to local Ollama/);
 
-    const result = await run(planned, 'Change old to new.', { askModel });
-    assert.deepEqual(requests[0].input, { brief: 'Change old to new.', source: "module.exports = 'old';\n", tests: await fs.readFile(path.join(root, 'test/index.js'), 'utf8') });
+    const result = await run(planned, 'Change old to new.', { model });
+    assert.deepEqual(JSON.parse(requests[0].messages[0].content), { brief: 'Change old to new.', source: "module.exports = 'old';\n", tests: await fs.readFile(path.join(root, 'test/index.js'), 'utf8') });
     assert.equal(result.replacement, replacement);
     assert.match(result.diff, /-module\.exports = 'old';\n\+module\.exports = 'new';/);
     assert.equal(result.build.status, 'passed', result.build.output);
@@ -45,8 +46,8 @@ const { threeFileLane } = require('../dist-electron/engineer/lanes/three-file.js
     assert.equal(await fs.readFile(path.join(root, 'src/index.js'), 'utf8'), 'uncommitted\n');
 
     // Unsupported shapes are refused before any model request.
-    requests = [];
-    const unsupported = async (change) => { await change(); await assert.rejects(run(planned, 'Change old to new.', { askModel }), /Unsupported project/); };
+    requests.length = 0;
+    const unsupported = async (change) => { await change(); await assert.rejects(run(planned, 'Change old to new.', { model }), /Unsupported project/); };
     await unsupported(async () => { await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: {}, scripts: { build: 'true', test: 'true' } })); git('add', 'package.json'); commit('dependencies'); });
     await unsupported(async () => { await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { build: 'true' } })); git('add', 'package.json'); commit('no test script'); });
     await unsupported(async () => { await fs.writeFile(path.join(root, 'extra'), 'extra'); git('add', 'extra'); commit('extra'); });

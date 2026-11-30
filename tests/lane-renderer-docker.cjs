@@ -10,7 +10,7 @@ const { plan, run } = require('../dist-electron/engineer/run.js');
   const committed = execFileSync('/usr/bin/git', ['-C', root, 'show', 'HEAD:src/style.css'], { encoding: 'utf8' });
   const line = committed.split('\n').find((candidate) => candidate.trim() && committed.split(candidate).length === 2);
   const planned = await plan(root, 'src/style.css', root);
-  const result = await run(planned, 'Add a harmless comment.', { askModel: async () => ({ oldText: line, newText: `${line}\n/* renderer lane test */` }) });
+  const result = await run(planned, 'Add a harmless comment.', { model: async () => ({ oldText: line, newText: `${line}\n/* renderer lane test */` }) });
   assert.match(result.diff, /\+\/\* renderer lane test \*\//);
   assert.equal(result.build.status, 'passed', result.build.output);
   assert.equal(result.test.status, 'passed', result.test.output);

@@ -17,35 +17,17 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(10000);
-    // Test-only in-process transport injection: never binds a port or contacts Ollama.
-    await app.evaluate(() => {
-      const http = process.getBuiltinModule('node:http');
-      const { EventEmitter } = process.getBuiltinModule('node:events');
+    // The in-memory model replaces the loopback adapter: nothing binds a port or contacts Ollama.
+    await app.evaluate(({ app }) => {
+      const localModel = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/local-model.js');
       let count = 0;
-      globalThis.pmTestRequests = [];
-      http.request = (options, callback) => {
-        if (options.hostname !== '127.0.0.1' || options.port !== 11434 || options.path !== '/api/chat') throw new Error('Unexpected endpoint');
-        const req = new EventEmitter();
-        req.destroy = (error) => { req.emit('error', error); req.emit('close'); };
-        req.end = (body) => {
-          const request = JSON.parse(body);
-          globalThis.pmTestRequests.push(request.messages);
-          if (request.model !== 'qwen3.5:4b' || request.stream !== false || request.think !== false || request.options.temperature !== 0.2) throw new Error('Unexpected request');
-          globalThis.pmTestPrompt = request.messages[0].content;
-          count++;
-          setTimeout(() => {
-            const res = new EventEmitter();
-            res.statusCode = count === 1 ? 500 : 200;
-            res.resume = () => { req.emit('close'); };
-            callback(res);
-            if (res.statusCode !== 200) return;
-            const reply = { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting' };
-            res.emit('data', Buffer.from(JSON.stringify({ message: { content: JSON.stringify(reply) } })));
-            res.emit('end'); req.emit('close');
-          }, 100);
-        };
-        return req;
-      };
+      globalThis.pmModel = localModel.inMemoryModel(async () => {
+        count++;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        if (count === 1) throw new Error('Local model returned HTTP 500.');
+        return { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting' };
+      });
+      localModel.askLocalModel = globalThis.pmModel;
     });
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -97,14 +79,15 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     await page.getByRole('button', { name: 'Send message' }).click();
     assert.equal(await page.getByRole('button', { name: 'Start fresh' }).isDisabled(), true);
     await page.getByText('Draft 4', { exact: true }).waitFor();
-    const requests = await app.evaluate(() => globalThis.pmTestRequests);
+    const requests = await app.evaluate(() => globalThis.pmModel.requests);
     assert.doesNotMatch(JSON.stringify(requests), /ensemble-private-marker-/);
-    const prompt = await app.evaluate(() => globalThis.pmTestPrompt);
+    const prompt = requests[0].system;
     assert.match(prompt, /desired behavior is unknown or vague.*kind question/);
     assert.match(prompt, /Only return kind brief when the concrete change is known/);
     assert.match(prompt, /one sentence pointing to the draft, without repeating its scope/);
     assert.match(prompt, /phrase checks as observable outcomes/);
-    assert.deepEqual(requests[3].slice(1), [{ role: 'user', content: 'New trial' }]);
+    assert.deepEqual(requests[3].messages, [{ role: 'user', content: 'New trial' }]);
+    assert.equal(requests[3].maxResponse, 64 * 1024);
     console.log('Live PM IPC test passed');
   } finally { await app.close(); await fs.rm(root, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });
