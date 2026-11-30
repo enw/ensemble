@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -14,7 +14,7 @@ const { execFileSync } = require('node:child_process');
   git('add', 'src/index.js');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
   const commit = git('rev-parse', 'HEAD');
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ app, dialog }, folder) => {

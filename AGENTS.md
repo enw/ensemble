@@ -10,7 +10,7 @@ npm start               # build, then launch Electron
 npm run typecheck       # renderer and main-process tsconfigs
 npm run build           # typecheck + vite build (dist/) + tsc (dist-electron/)
 npm run test:smoke      # scripted workspace flow in real Electron
-npm run test:project    # folder choose/drop
+npm run test:project    # folder choose/drop, then the saved workspace across restarts
 npm run test:live       # local model adapter, then Live PM with an in-memory model
 npm run test:engineer   # Engineer run, both lanes, apply, IPC and UI
 npm run test:renderer-lane  # renderer lane against real Docker
@@ -21,6 +21,7 @@ npm run test:renderer-lane  # renderer lane against real Docker
 - `test:renderer-lane` reads committed HEAD of this checkout, so commit first, and needs `npm run prepare:renderer`.
 - Test the Engineer through `plan` and `run` in `electron/engineer/run.ts`. `run` accepts a fake `sandbox` and `model`, and a plan can carry a fake lane; see `tests/engineer-run.cjs`. Do not patch `child_process` or `http` to reach it.
 - Substitute the model with `inMemoryModel` from `electron/local-model.ts`: pass it to `askPM` or `run`, or assign it to the module's `askLocalModel` export inside the Electron process. Only `tests/local-model.cjs` replaces `http.request`, to test the loopback adapter itself.
+- Launch Electron in tests with `launch()` from `tests/launch.cjs`, which gives the app its own temporary user data directory. Launching it any other way reads and overwrites the developer's real saved workspace.
 - No test contacts Ollama. The Electron tests replace `dialog`, the `run` export or the `askLocalModel` export inside the Electron process.
 - A running app does not hot reload. Rebuild and relaunch to see a change.
 
@@ -29,15 +30,16 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | Path | Role |
 |---|---|
 | `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
-| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard` |
+| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard`, `workspaceState` |
 | `electron/pm.ts` | Live PM prompt and strict validation of turns and replies |
 | `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
 | `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |
 | `electron/engineer/lanes/` | What differs per project shape: `three-file.ts` and `renderer.ts` (the self-repository lane) |
 | `electron/engineer/sandbox.ts` | The one container policy: offline, non-root, bounded, never pulls |
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
+| `electron/workspace-state.ts` | Reads and atomically writes the saved workspace file |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
-| `src/` | React renderer; `main.tsx` owns conversation state, `Workspace.tsx` owns layout |
+| `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Workspace.tsx` owns layout |
 | `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
@@ -49,7 +51,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 - **Local only.** The model endpoint is the fixed loopback `127.0.0.1:11434` with model `qwen3.5:4b`. No provider configuration, proxies, redirects, credentials or remote calls.
 - **Nothing reaches the model or disk without native consent.** Engineer runs and Apply each have their own confirmation dialog. The project folder's name and path are never sent to the PM.
 - **Engineer works from committed HEAD**, never the working tree, in disposable non-root offline containers with `--pull=never`. Apply writes only the tested bytes to one file, refuses stale state, and never stages or commits.
-- **State is session-only.** No database or persistence.
+- **State belongs to its project and is saved locally.** Each project's messages, draft, briefs and folder are written to one JSON file in the user data directory and restored at launch. Engineer results and apply receipts stay session-only. No database, sync or remote storage. Saved content is untrusted when read back: `restore` in `src/conversations.ts` validates it, and saved folders are re-checked and re-approved by the main process.
 - **Layout and conversation state stay separate.** Moving or resizing panels must not reset messages, drafts or the open brief; `test:smoke` asserts this.
 
 ## Traps when changing files

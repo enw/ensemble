@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -6,7 +6,7 @@ const path = require('node:path');
 
 (async () => {
   const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-ui-')));
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ app, dialog }, folder) => {

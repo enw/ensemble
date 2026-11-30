@@ -9,26 +9,8 @@ import {
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { ProposalPicker, type Proposal } from "./ProposalPicker";
+import { pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
-
-type Message = {
-  id: number;
-  role: "you" | "pm";
-  text: string;
-  briefId?: string;
-};
-type Conversation = {
-  id: string;
-  title: string;
-  messages: Message[];
-  draft: string;
-  selectedBriefId: string | null;
-  briefs: Brief[];
-  busy?: boolean;
-  error?: string;
-  project?: Project;
-  projectError?: string;
-};
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
@@ -37,44 +19,10 @@ declare global {
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
     projectFolder: { choose: () => Promise<Project | null>; drop: (file: File) => Promise<Project> };
     systemClipboard: { writeText: (text: string) => Promise<void> };
+    /** Absent when the renderer runs outside Electron, as in the container smoke check. */
+    workspaceState?: { load: () => Promise<unknown>; save: (state: object) => Promise<void> };
   }
 }
-
-const initialConversations: Conversation[] = [
-  { id: "live", title: "Live PM", messages: [], draft: "", selectedBriefId: null, briefs: [] },
-  {
-    id: "bookmarks",
-    title: "Bookmark sorting",
-    messages: [],
-    draft: "",
-    selectedBriefId: null,
-    briefs: [{
-      id: "bookmark-brief",
-      title: "Sort bookmarks",
-      outcome: "Make bookmarks easier to find.",
-      scope:
-        "Add a title A–Z sort option. Keep newest first as the default and preserve search and filters.",
-      check:
-        "Verify both sort orders and confirm search and filters still work.",
-    }],
-  },
-  {
-    id: "notes",
-    title: "Notes search",
-    messages: [],
-    draft: "",
-    selectedBriefId: null,
-    briefs: [{
-      id: "notes-brief",
-      title: "Search notes",
-      outcome: "Help people find a note quickly.",
-      scope:
-        "Add a text search for note titles. Keep existing notes and their order unchanged.",
-      check:
-        "Verify matching titles appear and clearing the search restores the list.",
-    }],
-  },
-];
 
 const scriptedReply =
   "Here is a sample scope brief to explore in Canvas. It is scripted, not based on your request.";
@@ -275,12 +223,17 @@ function Chat({
   );
 }
 
-function App() {
-  const [conversations, setConversations] = useState(initialConversations);
-  const [activeId, setActiveId] = useState(initialConversations[0].id);
+function App({ saved }: { saved: SavedWorkspace }) {
+  const [conversations, setConversations] = useState(saved.conversations);
+  const [activeId, setActiveId] = useState(saved.activeId);
   const [selectedProposal, setSelectedProposal] = useState<string | null>(null);
-  const [dismissedProposals, setDismissedProposals] = useState<string[]>([]);
-  const [openedLiveBriefs, setOpenedLiveBriefs] = useState<string[]>([]);
+  const [dismissedProposals, setDismissedProposals] = useState(saved.dismissedProposals);
+  const [openedLiveBriefs, setOpenedLiveBriefs] = useState(saved.openedLiveBriefs);
+  // Save shortly after any change so the workspace is there after a restart.
+  useEffect(() => {
+    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId, openedLiveBriefs, dismissedProposals })).catch(() => {}), 250);
+    return () => clearTimeout(timer);
+  }, [conversations, activeId, openedLiveBriefs, dismissedProposals]);
   const active = conversations.find(
     (conversation) => conversation.id === activeId,
   )!;
@@ -368,7 +321,7 @@ function App() {
         return { ...c, busy: false, briefs: brief ? [...c.briefs, brief] : c.briefs, messages: [...c.messages, { id: c.messages.length, role: "pm", text: reply.text, briefId: brief?.id }] };
       });
     } catch {
-      updateLive((c) => ({ ...c, busy: false, error: "Local PM could not respond. Check Ollama and qwen3.5:4b, then retry." }));
+      updateLive((c) => ({ ...c, busy: false, error: pmFailure }));
     } finally { inFlight.current = false; }
   }
 
@@ -446,8 +399,10 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+void (window.workspaceState?.load() ?? Promise.resolve(null)).catch(() => null).then((value) => {
+  createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <App saved={restore(value)} />
+    </React.StrictMode>,
+  );
+});

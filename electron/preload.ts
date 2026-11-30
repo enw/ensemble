@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('systemClipboard', {
   writeText: (text: unknown) => ipcRenderer.invoke('clipboard:write', text),
 });
 
+contextBridge.exposeInMainWorld('workspaceState', {
+  load: () => ipcRenderer.invoke('workspace:load'),
+  save: (state: unknown) => ipcRenderer.invoke('workspace:save', state),
+});
+
 contextBridge.exposeInMainWorld('localPM', {
   ask: (turns: unknown) => ipcRenderer.invoke('pm:ask', turns),
 });

@@ -6,6 +6,7 @@ import { askPM, validateTurns } from './pm';
 import { plan, run, targets } from './engineer/run';
 import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
+import { readState, writeState } from './workspace-state';
 
 const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
 
@@ -43,6 +44,23 @@ ipcMain.handle('project:choose', async (event) => {
 ipcMain.handle('project:drop', async (event, candidate: unknown) => {
   authorizedWindow(event);
   return approveFolder(event.sender, await directory(candidate));
+});
+
+const stateFile = () => path.join(app.getPath('userData'), 'workspace.json');
+
+ipcMain.handle('workspace:load', async (event) => {
+  authorizedWindow(event);
+  const saved = await readState(stateFile()) as { conversations?: unknown } | null;
+  // Saved folders are checked and approved again; one that has gone is dropped from its project.
+  for (const conversation of Array.isArray(saved?.conversations) ? saved.conversations : []) {
+    if (!conversation || typeof conversation !== 'object' || !conversation.project) continue;
+    conversation.project = await directory(conversation.project.path).then((folder) => approveFolder(event.sender, folder)).catch(() => undefined);
+  }
+  return saved;
+});
+ipcMain.handle('workspace:save', async (event, state: unknown) => {
+  authorizedWindow(event);
+  await writeState(stateFile(), state);
 });
 
 let engineerBusy = false;

@@ -1,9 +1,9 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
 (async () => {
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     const preferences = await app.evaluate(({ BrowserWindow }) => {

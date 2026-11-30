@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -13,7 +13,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
 
 (async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-private-marker-')));
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(10000);

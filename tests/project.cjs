@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -9,7 +9,7 @@ const path = require('node:path');
   const folder = path.join(root, 'project <safe>');
   const file = path.join(root, 'file.txt');
   await fs.mkdir(folder); await fs.writeFile(file, 'synthetic');
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ dialog }) => {
