@@ -106,12 +106,14 @@ export function Workspace({
         `calc(${minimum[panel]}px + (100% - ${minTotal}px) * ${weights[panel] / totalWeight})`,
     )
     .join(" 8px ");
+  const unchanged = order.every((panel, index) => panel === initialOrder[index]) && order.every((panel) => weights[panel] === initialWeights[panel]);
   return (
     <div className="workspace-shell">
       <div className="layout-toolbar" aria-label="Layout controls">
         <span>Layout</span>
         <button
           type="button"
+          disabled={unchanged}
           onClick={() => {
             setOrder(initialOrder);
             setWeights(initialWeights);

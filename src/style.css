@@ -83,3 +83,4 @@ h1, h2, h3, p { margin: 0; }
 
 .canvas-brief pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; background: #eef1eb; padding: 10px; font-size: 11px; }
 .copy-brief { margin-top: 20px; }
+.layout-toolbar button:disabled { opacity: .45; cursor: default; }
