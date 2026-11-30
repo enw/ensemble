@@ -8,6 +8,8 @@ export type Brief = {
 type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
 export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string };
 export type Project = { name: string; path: string; targets: string[] };
+/** One brief's Engineer progress. Owned by the app so it survives leaving the brief and coming back. */
+export type EngineerState = { targetPath?: string; busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean };
 
 /** The brief as plain text: what Copy brief puts on the clipboard and what the Engineer receives. */
 function briefText(brief: Brief): string {
@@ -16,9 +18,10 @@ function briefText(brief: Brief): string {
     : `Title: ${brief.title}\nOutcome: ${brief.outcome}\nScope: ${brief.scope}\nHow to check: ${brief.check}`;
 }
 
-export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
-  const [targetPath, setTargetPath] = useState(folder?.targets[0] ?? "");
-  const [state, setState] = useState<{ busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean }>({});
+export function Canvas({ brief, folder, engineer: state = {}, onEngineer }: { brief?: Brief; folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void }) {
+  const targetPath = state.targetPath ?? folder?.targets[0] ?? "";
+  // Results are reported even after this view is replaced, so a run finished elsewhere is there on return.
+  const setState = (next: EngineerState) => onEngineer?.({ targetPath, ...next });
   const [copied, setCopied] = useState<{ brief: Brief; note: string }>();
   const current = useRef(true);
   useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
@@ -28,9 +31,9 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
     setState({ busy: true });
     try {
       const result = await window.localEngineer.run({ folder: folder.path, brief: briefText(brief), targetPath });
-      if (current.current) setState(result ? { result } : {});
+      setState(result ? { result } : {});
     } catch (error) {
-      if (current.current) setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
+      setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
     }
   }
 
@@ -46,9 +49,9 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
     setState({ result, busy: true });
     try {
       const outcome = await window.localEngineer.apply(result.applyToken);
-      if (current.current) setState({ result, applied: outcome.applied });
+      setState({ result, applied: outcome.applied });
     } catch (error) {
-      if (current.current) setState({ result, error: error instanceof Error ? error.message : "Apply failed. Run Engineer again." });
+      setState({ result, error: error instanceof Error ? error.message : "Apply failed. Run Engineer again." });
     }
   }
 
@@ -65,7 +68,7 @@ export function Canvas({ brief, folder }: { brief?: Brief; folder?: Project }) {
       {brief.live && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose an active project folder to implement this.</p>}
-        {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => { setTargetPath(event.target.value); setState({}); }}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
+        {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => onEngineer?.({ targetPath: event.target.value })}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
         <button type="button" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
         {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}

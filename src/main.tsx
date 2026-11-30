@@ -9,7 +9,7 @@ import {
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { ProposalPicker, type Proposal } from "./ProposalPicker";
-import { Canvas, type Brief, type EngineerResult, type Project } from "./Canvas";
+import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
 type Message = {
   id: number;
@@ -304,6 +304,7 @@ function App() {
   activeIdRef.current = activeId;
   const [dragging, setDragging] = useState(false);
   const [canvasEpoch, setCanvasEpoch] = useState(0);
+  const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState>>({});
 
   function invalidateProject(id: string) {
     if (id === "live") setCanvasEpoch((epoch) => epoch + 1);
@@ -383,6 +384,10 @@ function App() {
     }
   }
 
+  const shownBrief = proposals.find((proposal) => proposal.key === selectedProposal)?.brief ?? active.briefs.find((brief) => brief.id === active.selectedBriefId);
+  // Engineer progress belongs to one brief, folder and live session; changing any of them starts clean.
+  const engineerKey = `${shownBrief?.id}:${active.project?.path ?? ""}:${canvasEpoch}`;
+
   return (
     <>
     {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this conversation</div>}
@@ -429,8 +434,10 @@ function App() {
         Canvas: (
           <Canvas
             key={`${activeId}:${selectedProposal ?? active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
-            brief={proposals.find((proposal) => proposal.key === selectedProposal)?.brief ?? active.briefs.find((brief) => brief.id === active.selectedBriefId)}
+            brief={shownBrief}
             folder={active.id === "live" ? active.project : undefined}
+            engineer={engineerStates[engineerKey]}
+            onEngineer={(state) => setEngineerStates((previous) => ({ ...previous, [engineerKey]: state }))}
           />
         ),
       }}
