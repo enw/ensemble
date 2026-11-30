@@ -1,24 +1,10 @@
-import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { git as run } from './git';
 
-const execFileAsync = promisify(execFile);
 const files = ['package.json', 'src/index.js', 'test/index.js'] as const;
-const gitEnvironment = {
-  PATH: '/usr/bin:/bin', HOME: os.tmpdir(), LANG: 'C',
-  GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_NO_REPLACE_OBJECTS: '1',
-  GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_ALLOW_PROTOCOL: '',
-  GIT_NO_LAZY_FETCH: '1', GIT_PAGER: 'cat', PAGER: 'cat',
-};
-
-async function git(folder: string, ...args: string[]): Promise<string> {
-  const result = await execFileAsync('/usr/bin/git', ['-C', folder, ...args], {
-    env: gitEnvironment, timeout: 10000, maxBuffer: 256 * 1024, encoding: 'utf8',
-  });
-  return result.stdout;
-}
+const git = async (folder: string, ...args: string[]) => (await run(folder, ...args)).toString('utf8');
 
 /** Create an unconnected, fixed-file snapshot of a committed minimal Node project.
  * This does not authorize source disclosure, execute project code, or modify the original.

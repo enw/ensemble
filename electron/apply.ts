@@ -1,15 +1,8 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstat, open, readFile, realpath, rename, rm } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { git } from './git';
 
-const exec = promisify(execFile);
-const env = { PATH: '/usr/bin:/bin', HOME: os.tmpdir(), LANG: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1', GIT_PAGER: 'cat', PAGER: 'cat' };
-async function git(folder: string, ...args: string[]) {
-  return (await exec('/usr/bin/git', ['-C', folder, ...args], { env, timeout: 10000, maxBuffer: 256 * 1024, encoding: 'buffer' })).stdout;
-}
 type Identity = { dev: number; ino: number };
 function same(a: Identity, b: Identity) { return a.dev === b.dev && a.ino === b.ino; }
 const allowedTargets = new Set(['src/index.js', 'src/main.tsx', 'src/Canvas.tsx', 'src/ProposalPicker.tsx', 'src/Workspace.tsx', 'src/style.css']);

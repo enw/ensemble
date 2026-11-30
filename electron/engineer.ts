@@ -1,16 +1,14 @@
 import { execFile } from 'node:child_process';
 import { chmod, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { snapshotCandidate } from './candidate';
+import { dockerSandbox, notRun, type Check } from './engineer/sandbox';
 
 const MAX_SOURCE = 128 * 1024;
-const docker = '/usr/local/bin/docker';
-const dockerEnv = { PATH: '/usr/bin:/bin', HOME: '/nonexistent', LANG: 'C' };
 const secretPattern = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[a-zA-Z0-9]{20,}|AKIA[A-Z0-9]{16})\b|\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*['"][^'"]{8,}['"]/i;
 
-export type Check = { status: 'passed' | 'failed' | 'not_run'; exitCode: number | null; output: string };
+export type { Check };
 export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check };
 
 function unifiedDiff(original: string, edited: string): Promise<string> {
@@ -61,24 +59,8 @@ function requestReplacement(brief: string, source: string, tests: string): Promi
   });
 }
 
-function dockerCommand(args: string[], timeout: number): Promise<{ code: number | null; output: string }> {
-  return new Promise((resolve) => {
-    execFile(docker, ['--host', 'unix:///var/run/docker.sock', '--config', '/nonexistent', ...args], {
-      env: dockerEnv, timeout, maxBuffer: 64 * 1024, encoding: 'utf8',
-    }, (error, stdout, stderr) => {
-      resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, output: (stdout + stderr).slice(0, 16384) });
-    });
-  });
-}
-
-async function runCheck(candidate: string, script: 'build' | 'test'): Promise<Check> {
-  const name = `ensemble-${randomUUID()}`;
-  try {
-    const result = await dockerCommand(['run', '--name', name, '--rm', '--pull=never', '--network=none', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--memory=512m', '--memory-swap=512m', '--pids-limit=128', '--cpus=1', '--read-only', '--user', '1000:1000', '--tmpfs', '/tmp:rw,noexec,nosuid,size=64m,mode=1777', '--mount', `type=bind,src=${candidate},dst=/input,readonly`, '--workdir', '/tmp', 'node:26-bookworm-slim', 'sh', '-c', 'mkdir /tmp/work && cp -R /input/. /tmp/work/ && cd /tmp/work && exec npm "$@"', 'sh', ...(script === 'build' ? ['run', 'build'] : ['test'])], 60000);
-    return { status: result.code === 0 ? 'passed' : 'failed', exitCode: result.code, output: result.output };
-  } finally {
-    await dockerCommand(['rm', '-f', name], 10000);
-  }
+function runCheck(candidate: string, script: 'build' | 'test'): Promise<Check> {
+  return dockerSandbox.run(candidate, 'node:26-bookworm-slim', 'rw,noexec,nosuid,size=64m,mode=1777', { script: 'exec npm "$@"', args: script === 'build' ? ['run', 'build'] : ['test'] });
 }
 
 /** Proposes and checks a replacement in an isolated disposable snapshot; never modifies the selected repository. */
@@ -99,7 +81,7 @@ export async function engineer(folder: string, brief: string): Promise<EngineerR
     for (const dir of ['', 'src', 'test']) await chmod(path.join(candidate.path, dir), 0o755);
     for (const file of ['package.json', 'src/index.js', 'test/index.js']) await chmod(path.join(candidate.path, file), 0o644);
     const build = await runCheck(candidate.path, 'build');
-    const test = build.status === 'passed' ? await runCheck(candidate.path, 'test') : { status: 'not_run' as const, exitCode: null, output: '' };
+    const test = build.status === 'passed' ? await runCheck(candidate.path, 'test') : notRun;
     return { commit: candidate.commit, replacement, diff, build, test };
   } finally {
     await rm(candidate.outer, { recursive: true, force: true, maxRetries: 3 });
