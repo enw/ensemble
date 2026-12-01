@@ -111,7 +111,7 @@ These are interests, not commitments, and none is designed yet.
 - **Memory.** What a project, and the PM, should remember between conversations and between projects, and what the user can see and correct of it. Learnings and Evidence are the first pieces.
 - **Focus.** How the app keeps attention on one thing: what is in front of the user, what waits, and what the PM is allowed to interrupt with.
 - **Conversation.** What the exchange with the PM should feel like beyond question and answer: steering, queued messages, and when it should push back.
-- **Operating Ensemble from outside, as an MCP server.** Another agent could list projects, send a message, read a brief or start a run. The command model is the right base, since every action already has an id, a title, an enabled state and one way to run. What is missing: commands only exist inside the window; actions that take a value, such as a message's text or a new name, have no declared inputs; and results are not returned to a caller. The consent rules would not change: an Engineer run or Apply started from outside still stops at the native dialog.
+- **Operating Ensemble from outside, as an MCP server.** Built on 2026-12-01 as *outside control*: off by default, loopback only, token required. An agent reads the projects, runs the window's commands and reports its plan in the Activity panel. Still to explore: what an agent should be allowed to do unattended, and whether the PM and Engineer should themselves be driven this way.
 
 ## First useful workflow: from chat to approved brief
 

@@ -4,7 +4,7 @@
 
 **Settle the scope before code gets written.** Ensemble is a local desktop workspace where you talk a rough idea through with a PM, get back a short brief you can read in one glance, and optionally hand that brief to an Engineer that proposes, checks and applies a one-file change.
 
-Everything runs on your machine: a local Ollama model, local Docker, local files. There are no accounts, no API keys and no remote calls.
+Everything runs on your machine: a local Ollama model, local Docker, local files. There are no accounts, no API keys and no remote calls. Other agents on your machine can operate Ensemble over MCP, but only if you switch that on.
 
 ![Ensemble with a project open: Navigation on the left, the project's chat in the centre, and a brief in Workspace on the right](assets/screenshot.png)
 
@@ -21,6 +21,7 @@ Everything runs on your machine: a local Ollama model, local Docker, local files
 
 - [Quick start](#quick-start)
 - [A two-minute tour](#a-two-minute-tour)
+- [Activity and outside control](#activity-and-outside-control)
 - [What goes where](#what-goes-where)
 - [The Engineer](#the-engineer)
 - [Develop and test](#develop-and-test)
@@ -121,6 +122,53 @@ While the cursor is in a text field, ⌘Z undoes typing instead. Undo history la
 
 Ensemble follows your system's light or dark setting. The theme button in the top bar steps through **System**, **Light** and **Dark**, and your choice is saved with the workspace.
 
+## Activity and outside control
+
+### Activity
+
+The pill at the bottom right says what is going on: how many things are working and how many are waiting. Select it to open the Activity panel.
+
+- **Working** lists what is running now: the PM replying in a project, the Engineer building or applying.
+- **Waiting** lists what is held up, and marks what needs you: queued messages, a PM reply that failed and wants a retry, a checked change that is ready to apply.
+- **Outside control** holds the switch described below and, when an agent is connected, its plan, the step it is on and what it last did.
+
+![The Activity panel with an agent at work](assets/screenshot-activity.png)
+
+### Outside control: operating Ensemble from another agent
+
+Ensemble can act as a [Model Context Protocol](https://modelcontextprotocol.io) server, so another agent on this computer can read your projects and operate the window. **It is off by default.**
+
+**Turn it on** in the Activity panel, or with "Turn outside control on" in the command palette. A native prompt says what you are allowing. Then select **Copy connection command** and run it in a terminal to connect Claude Code:
+
+```sh
+claude mcp add --transport http ensemble http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"
+```
+
+Any other MCP client works with the same address and header.
+
+What a connected agent can do:
+
+| Tool | Does |
+|---|---|
+| `ensemble_overview` | Lists the projects, their briefs and folders, and what is working |
+| `ensemble_project` | Reads one project in full: conversation, queued messages, briefs, Engineer results |
+| `ensemble_commands` | Lists every command the window offers right now |
+| `ensemble_run` | Runs one command, with a value for those that take one, such as a message or a name |
+| `ensemble_wait` | Waits until the PM and the Engineer are idle |
+| `ensemble_report` | Shows its plan and progress in your Activity panel |
+
+It works through the same commands you do, in the window you are looking at, so you see everything it does and can undo it with ⌘Z.
+
+What to know before turning it on:
+
+- **It can read everything in Ensemble**: conversations, briefs and folder paths. It cannot read the files in a folder.
+- **It can run any command**, including deleting a project. It is not asked "are you sure?", because nobody may be there to answer; those changes can be undone.
+- **Engineer runs and Apply still stop at the native consent dialog**, which only you can answer.
+- **It listens on this computer only**, at `127.0.0.1`, and refuses any request without the secret token. Web pages are refused outright.
+- **The token is never shown**, only copied with the connection command. It is stored in `outside-control.json` in the app's user data directory, readable only by your account.
+- **Turning it off** stops the server immediately and retires the token, so an old connection cannot come back. The choice is remembered between launches.
+- If the usual port is taken, Ensemble uses a free one for that session and the address in the Activity panel changes.
+
 ## What goes where
 
 Ensemble asks before anything consequential happens, and tells you what will be disclosed.
@@ -132,6 +180,7 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 | You confirm an Engineer run | The brief and the committed target files | Local Ollama, then offline Docker containers |
 | You confirm **Apply change** | The tested replacement | One file in your folder |
 | You select **Copy brief** | That brief's text | The system clipboard |
+| Outside control is on and an agent asks | Projects, conversations, briefs, folder paths | That agent, on this computer |
 
 - **The model endpoint is fixed.** A numeric loopback address, model `qwen3.5:4b`, no proxy or redirect support, and no provider configuration.
 - **Consent is native and specific.** Engineer runs and Apply each show their own operating-system dialog naming the folder, the target file and the brief.
@@ -235,6 +284,7 @@ npm run test:smoke          # the scripted workspace flow in real Electron
 npm run test:project        # the projects module, folder choose and drop, then saved state across restarts
 npm run test:live           # the local model adapter, then Live PM with an in-memory model
 npm run test:engineer       # the Engineer pipeline, both lanes, Apply, IPC and UI
+npm run test:outside        # the MCP server on its own, then an agent operating the real window
 npm run test:renderer-lane  # the Ensemble lane against real Docker
 ```
 

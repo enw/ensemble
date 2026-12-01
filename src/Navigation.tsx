@@ -24,10 +24,10 @@ export function Navigation({ projects, openId, onSelect, onOpenBrief, onDeleteBr
     setRenaming(undefined);
   }
   const { run, execute } = useCommands("navigation", [
-    { id: "project.add", group: "Projects", title: "Add project", run: () => { const { id, reversal } = onAdd(); setRenaming({ id, title: "" }); return reversal; } },
+    { id: "project.add", group: "Projects", title: "Add project", input: "A name for the new project.", run: (name?: string) => { const { id, reversal } = onAdd(); if (name) onRename(id, name); else setRenaming({ id, title: "" }); return reversal; } },
     ...projects.flatMap((project) => [
       { id: `project.open:${project.id}`, group: "Projects", title: `Open project: ${project.title}`, disabled: project.id === openId, run: () => onSelect(project.id) },
-      { id: `project.rename:${project.id}`, group: "Projects", title: `Rename project: ${project.title}`, run: () => { onSelect(project.id); setRenaming({ id: project.id, title: project.title }); } },
+      { id: `project.rename:${project.id}`, group: "Projects", title: `Rename project: ${project.title}`, input: "The new name.", run: (name?: string) => { if (name) return onRename(project.id, name); onSelect(project.id); setRenaming({ id: project.id, title: project.title }); } },
       { id: `project.delete:${project.id}`, group: "Projects", title: `Delete project: ${project.title}`, disabled: projects.length < 2 || project.busy, run: () => onDelete(project.id) },
       ...project.briefs.flatMap((brief) => [
         { id: `brief.open:${project.id}:${brief.id}`, group: "Briefs", title: `Open brief: ${brief.title} (${project.title})`, run: () => onOpenBrief(project.id, brief.id) },

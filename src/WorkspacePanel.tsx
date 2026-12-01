@@ -114,6 +114,5 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
         {briefs.map((item) => <li key={item.id}><button type="button" onClick={() => run(`workspace.brief:${item.id}`)}><strong>{item.title}</strong><small>{!item.sample ? "Draft scope brief" : "Sample scope brief"}</small></button></li>)}
       </ul>
     </div> : <div className="workspace-empty"><div className="workspace-empty-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>This project's briefs will be listed here.</p><span>NOTHING HERE YET</span></div>}
-    <div className="canvas-footer">A little room to think.</div>
   </aside>;
 }

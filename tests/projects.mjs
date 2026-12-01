@@ -1,6 +1,7 @@
 // The projects module in plain Node: what each change does, and that undoing it puts things back.
 import assert from 'node:assert/strict';
 import { apply, newProject, nextQueued, pmTurns, restore, snapshot } from '../src/projects.ts';
+import { activity, overview, projectDetail } from '../src/activity.ts';
 
 const start = restore(null);
 assert.deepEqual(start.projects.map((project) => project.title), ['Live PM', 'Bookmark sorting', 'Notes search']);
@@ -105,4 +106,21 @@ assert.deepEqual([old.projects.map((p) => p.title), old.openId, old.theme], [['M
 assert.deepEqual([project(old, 'live').folder, project(old, 'live').openBriefId, project(old, 'live').briefs[0].sample, project(old, 'live').error !== undefined], [folder, 'live-1', undefined, true]);
 assert.deepEqual(restore({ version: 1, activeId: 'notes', conversations: [] }).projects.map((p) => p.id), ['live', 'bookmarks', 'notes']);
 for (const broken of [null, 7, { version: 9 }, { version: 3, projects: 'x' }, { version: 3, projects: [{ id: 'a' }] }]) assert.deepEqual(restore(broken).projects.map((p) => p.id), ['live', 'bookmarks', 'notes']);
+// Activity: what is working and what is waiting, and what an outside agent is told.
+const run = { projectId: 'live', briefId, result: { commit: 'abc', diff: '+x', build: { status: 'passed' }, test: { status: 'passed' }, applyToken: 't' } };
+assert.deepEqual(activity(start, []), { working: [], waiting: [] });
+assert.deepEqual(activity(queued, [{ ...run, busy: true, result: undefined }]).working.map((item) => item.text), ['PM is replying', 'Engineer is building a candidate']);
+assert.deepEqual(activity(queued, []).waiting.map((item) => item.text), ['2 queued messages, to steer the PM after this reply']);
+assert.deepEqual(activity(after(queued, { kind: 'failed', id: 'live' }), []).waiting.map((item) => [item.text, item.needsYou]), [['PM could not reply; retry', true]]);
+assert.deepEqual(activity(replied, [run]).waiting.map((item) => [item.text, item.detail, item.needsYou]), [['2 queued messages, waiting for the PM', 'Live PM', undefined], ['Checked change is ready to apply', 'Sorting · Live PM', true]]);
+assert.deepEqual(activity(replied, [{ ...run, applied: true }, { ...run, projectId: 'gone' }]).waiting.length, 1);
+assert.equal(overview(start, []).working, false);
+assert.equal(overview(queued, []).working, true);
+assert.equal(overview(after(queued, { kind: 'failed', id: 'live' }), []).working, false);
+assert.equal(overview(start, [{ ...run, busy: true }]).working, true);
+const detail = projectDetail(after(full, { kind: 'draft', id: 'live', draft: 'typing' }), [run], 'live');
+assert.deepEqual([detail.folder.path, detail.draft, detail.conversation.map((m) => m.from), detail.briefs[0].changes, detail.engineer[0].diff, detail.engineer[0].readyToApply], ['/tmp/app', 'typing', ['you', 'pm'], 'Add sorting', '+x', true]);
+assert.equal(overview(full, [run]).projects[0].engineer[0].diff, undefined);
+assert.equal(projectDetail(start, [], 'bookmarks').briefs[0].kind, 'sample');
+assert.equal(projectDetail(start, [], 'nope'), undefined);
 console.log('Projects module tests passed');

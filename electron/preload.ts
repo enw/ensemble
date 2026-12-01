@@ -22,3 +22,11 @@ contextBridge.exposeInMainWorld('savedState', {
 contextBridge.exposeInMainWorld('localPM', {
   ask: (turns: unknown) => ipcRenderer.invoke('pm:ask', turns),
 });
+
+contextBridge.exposeInMainWorld('outsideControl', {
+  status: () => ipcRenderer.invoke('outside:status'),
+  set: (enabled: unknown) => ipcRenderer.invoke('outside:set', enabled),
+  /** Requests from an outside agent arrive here one at a time; each must be answered with `reply`. */
+  onRequest: (listener: (request: unknown) => void) => { ipcRenderer.removeAllListeners('outside:request'); ipcRenderer.on('outside:request', (_event, request) => listener(request)); },
+  reply: (id: unknown, result: unknown) => ipcRenderer.invoke('outside:reply', id, result),
+});

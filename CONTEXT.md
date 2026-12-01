@@ -19,6 +19,8 @@ The words Ensemble uses, in the window and in the code. Use them exactly; if the
 | **Receipt** | The single-use, window-bound proof that a run passed, required by Apply. |
 | **Command** | One thing the user can do. Every button, shortcut and palette entry runs a command. |
 | **Reversal** | How a command's effect is undone and redone. |
+| **Activity** | What is working now and what is waiting, shown in the floating Activity panel. |
+| **Outside control** | Letting another agent on this computer read the projects and run commands, over the Model Context Protocol. Off unless the user turns it on. |
 | **Navigation** | The left panel: the list of projects and their briefs. |
 | **Project panel** | The middle panel: the open project's folder bar and conversation. |
 | **Workspace** | The right panel: the open project's briefs and project documents. |

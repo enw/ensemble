@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from "react";
-import { ArrowUp, Sparkles, X } from "lucide-react";
+import { ArrowUp, X } from "lucide-react";
 import { useCommands, type Reversal } from "./commands";
 import { Markdown } from "./Markdown";
 import type { Project } from "./projects";
@@ -19,7 +19,7 @@ export function ProjectPanel({
 }: {
   project: Project;
   onDraftChange: (draft: string) => void;
-  onSend: () => void;
+  onSend: (text?: string) => void;
   onOpenBrief: (id: string) => void;
   onRetry: () => void;
   onStartFresh: () => Reversal | void;
@@ -37,7 +37,7 @@ export function ProjectPanel({
 
   const openable = project.messages.flatMap((message) => project.briefs.some((brief) => brief.id === message.briefId) ? [message.briefId!] : []);
   const { run } = useCommands("chat", [
-    { id: "message.send", group: "Project", title: "Send message", shortcut: "⏎", disabled: !project.draft.trim() || !!project.error, run: onSend },
+    { id: "message.send", group: "Project", title: "Send message", shortcut: "⏎", input: "The message to send to this project's PM.", disabled: !!project.error, run: (text) => onSend(text) },
     { id: "message.retry", group: "Project", title: "Retry the PM", hidden: !project.error, disabled: !project.error || pmBusy, run: onRetry },
     { id: "project.fresh", group: "Project", title: `Start fresh: ${project.title}`, hidden: project.sample, disabled: project.sample || project.busy, run: onStartFresh },
     { id: "folder.choose", group: "Folder", title: project.folder ? "Replace folder" : "Choose folder", run: onChooseFolder },
@@ -88,9 +88,6 @@ export function ProjectPanel({
           aria-label="Conversation messages"
         >
           <div className="welcome">
-            <div className="welcome-icon">
-              <Sparkles size={20} />
-            </div>
             <div className="welcome-kicker">YOUR THINKING PARTNER</div>
             <h2>Let’s make the idea clear.</h2>
             <p>
@@ -157,9 +154,6 @@ export function ProjectPanel({
               </button>
             </div>
           </form>
-          <p className="composer-note">
-            A quiet place to think things through.
-          </p>
         </div>
       </div>
     </main>

@@ -17,15 +17,28 @@ export type Command = {
   disabled?: boolean;
   /** Left out of the palette: the same action is already listed by another part of the window. */
   hidden?: boolean;
-  run: () => Reversal | void | Promise<Reversal | void>;
+  /** Present when the command can be given a value, such as a message's text; says what the value is. In the window the value comes from what was typed. */
+  input?: string;
+  run: (input?: string) => Reversal | void | Promise<Reversal | void>;
 };
 
 type Done = Reversal & { title: string };
 type Registry = {
   sources: Map<string, Command[]>;
-  execute: (command: Command) => void;
+  execute: (command: Command, input?: string) => void;
   openPalette: () => void;
+  /** Every command on offer now, as the palette lists them. */
+  all: () => Command[];
+  /** Run a command for an outside agent. Returns why it could not run, or nothing when it did. */
+  runFromOutside: (id: string, input?: string) => string | undefined;
 };
+
+let outsideRunning = false;
+/**
+ * Ask before a destructive change. The person at the window is asked; an outside agent is not, because nobody may be
+ * there to answer and the change can be undone.
+ */
+export const confirmed = (question: string) => outsideRunning || window.confirm(question);
 
 const Context = createContext<Registry | null>(null);
 const maxHistory = 100;
@@ -40,9 +53,9 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const changed = () => setVersion((version) => version + 1);
 
-  function execute(command: Command) {
+  function execute(command: Command, input?: string) {
     if (command.disabled) return;
-    void Promise.resolve(command.run()).then((reversal) => {
+    void Promise.resolve(command.run(input)).then((reversal) => {
       if (!reversal) return;
       done.current = [...done.current, { title: command.title, ...reversal }].slice(-maxHistory);
       undone.current = [];
@@ -63,8 +76,17 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
     { id: "edit.undo", group: "Edit", title: lastDone ? `Undo ${lastDone.title}` : "Undo", shortcut: "⌘Z", disabled: !lastDone, run: () => step(done, undone, "undo") },
     { id: "edit.redo", group: "Edit", title: lastUndone ? `Redo ${lastUndone.title}` : "Redo", shortcut: "⇧⌘Z", disabled: !lastUndone, run: () => step(undone, done, "redo") },
   ];
-  const latest = useRef({ execute, history });
-  latest.current = { execute, history };
+  const all = () => [...[...sources.values()].flat(), ...history].filter((command) => !command.hidden);
+  function runFromOutside(id: string, input?: string) {
+    const command = all().find((candidate) => candidate.id === id);
+    if (!command) return "No such command right now. List the commands again.";
+    if (command.disabled) return `"${command.title}" cannot run right now.`;
+    if (input !== undefined && !command.input) return `"${command.title}" takes no input.`;
+    outsideRunning = true;
+    try { execute(command, input); } finally { outsideRunning = false; }
+  }
+  const latest = useRef({ execute, history, all, runFromOutside });
+  latest.current = { execute, history, all, runFromOutside };
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -78,17 +100,22 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  const registry = useRef<Registry>({ sources, execute: (command) => latest.current.execute(command), openPalette: () => setOpen(true) }).current;
+  const registry = useRef<Registry>({
+    sources, openPalette: () => setOpen(true),
+    execute: (command, input) => latest.current.execute(command, input),
+    all: () => latest.current.all(),
+    runFromOutside: (id, input) => latest.current.runFromOutside(id, input),
+  }).current;
   return (
     <Context.Provider value={registry}>
       {children}
-      {open && <CommandPalette commands={[...[...sources.values()].flat(), ...history].filter((command) => !command.hidden)} onRun={(command) => { setOpen(false); execute(command); }} onClose={() => setOpen(false)} />}
+      {open && <CommandPalette commands={all()} onRun={(command) => { setOpen(false); execute(command); }} onClose={() => setOpen(false)} />}
     </Context.Provider>
   );
 }
 
 /**
- * Offer commands from one part of the window. `run` runs one of them by id, as it stands at that moment; `execute` runs
+ * Offer commands from one part of the window. `run` runs a command by id, as it stands at that moment; `execute` runs
  * a command made on the spot, for an action that carries a value such as a typed name.
  */
 export function useCommands(source: string, commands: Command[]) {
@@ -99,8 +126,11 @@ export function useCommands(source: string, commands: Command[]) {
   const current = useRef(commands);
   current.current = commands;
   return {
-    run: (id: string) => { const command = current.current.find((candidate) => candidate.id === id); if (command) registry.execute(command); },
+    // A part of the window usually runs its own commands, but may run one that another part offers.
+    run: (id: string) => { const command = [...current.current, ...[...registry.sources.values()].flat()].find((candidate) => candidate.id === id); if (command) registry.execute(command); },
     execute: registry.execute,
     openPalette: registry.openPalette,
+    all: registry.all,
+    runFromOutside: registry.runFromOutside,
   };
 }

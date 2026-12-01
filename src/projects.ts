@@ -61,7 +61,7 @@ export type Change =
   | { kind: "restore"; project: Project; index: number; open: boolean }
   | { kind: "draft"; id: string; draft: string }
   /** Send the draft's text: to the conversation, or to the queue while the PM is busy. A sample project replies by script. */
-  | { kind: "say"; id: string; text: string; queue?: boolean }
+  | { kind: "say"; id: string; text: string; queue?: boolean; keepDraft?: boolean }
   | { kind: "unqueue"; id: string; index: number }
   /** Everything queued becomes one message, ready to ask the PM. */
   | { kind: "flush"; id: string }
@@ -137,10 +137,11 @@ function applyToProject(project: Project, change: Change): { project: Project; i
     case "draft": return { project: { ...project, draft: change.draft } };
     case "say": {
       if (project.error || !change.text.trim()) return;
-      if (change.queue && !project.sample) return { project: { ...project, draft: "", queued: [...(project.queued ?? []), change.text] } };
+      const draft = change.keepDraft ? project.draft : "";
+      if (change.queue && !project.sample) return { project: { ...project, draft, queued: [...(project.queued ?? []), change.text] } };
       const messages: Message[] = [...project.messages, { id: project.messages.length, role: "you", text: change.text }];
       if (project.sample) messages.push({ id: messages.length, role: "pm", text: scriptedReply, briefId: project.briefs[0]?.id });
-      return { project: { ...project, draft: "", messages } };
+      return { project: { ...project, draft, messages } };
     }
     case "unqueue": return { project: { ...project, queued: project.queued?.filter((_, index) => index !== change.index) } };
     case "flush": return { project: { ...project, queued: undefined, messages: withQueued(project.messages, project.queued) } };

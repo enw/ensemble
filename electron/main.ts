@@ -7,6 +7,7 @@ import { plan, run, targets } from './engineer/run';
 import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 import { readState, writeState } from './saved-state';
+import { outsideControl } from './outside-control';
 
 const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
 
@@ -139,6 +140,43 @@ ipcMain.handle('pm:ask', async (event, payload: unknown) => {
   try { return await askPM(turns); } finally { busy = false; }
 });
 
+// Outside control: another agent on this machine operating the window. Each of its requests is put to the window, which answers.
+let mainWindow: BrowserWindow | undefined;
+let nextQuestion = 0;
+const questions = new Map<number, { resolve: (value: unknown) => void; reject: (reason: Error) => void; timer: NodeJS.Timeout }>();
+const outside = outsideControl(path.join(app.getPath('userData'), 'outside-control.json'), (kind, payload) => new Promise((resolve, reject) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return reject(new Error('Ensemble has no open window.'));
+  const id = ++nextQuestion;
+  const timer = setTimeout(() => { questions.delete(id); reject(new Error('Ensemble did not answer.')); }, 10000);
+  questions.set(id, { resolve, reject, timer });
+  mainWindow.webContents.send('outside:request', { id, kind, payload });
+}));
+ipcMain.handle('outside:reply', (event, id: unknown, result: unknown) => {
+  authorizedWindow(event);
+  const question = typeof id === 'number' ? questions.get(id) : undefined;
+  if (!question) return;
+  questions.delete(id as number);
+  clearTimeout(question.timer);
+  // The window answers { error } when it cannot do what was asked.
+  const failure = result && typeof result === 'object' && typeof (result as { error?: unknown }).error === 'string' ? (result as { error: string }).error : undefined;
+  if (failure) question.reject(new Error(failure.slice(0, 500))); else question.resolve(result);
+});
+ipcMain.handle('outside:status', (event) => { authorizedWindow(event); return outside.status(); });
+ipcMain.handle('outside:set', async (event, enabled: unknown) => {
+  const window = authorizedWindow(event);
+  if (typeof enabled !== 'boolean') throw new Error('Invalid outside control request.');
+  if (enabled) {
+    const result = await dialog.showMessageBox(window, {
+      type: 'warning', title: 'Turn on outside control', message: 'Let other programs on this Mac operate Ensemble?',
+      detail: 'A program you give the connection details to will be able to read your projects, conversations, briefs and folder paths, and run any command in this window, including deleting projects.\n\nIt connects on this computer only and needs a secret token. Engineer runs and Apply still ask you first. You can turn this off at any time, which also retires the token.',
+      buttons: ['Cancel', 'Turn on'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (result.response !== 1) return outside.status();
+  }
+  await outside.set(enabled);
+  return outside.status();
+});
+
 const icon = path.join(__dirname, '../assets/icon.png');
 
 function createWindow() {
@@ -158,6 +196,8 @@ function createWindow() {
     },
   });
 
+  mainWindow = window;
+  window.on('closed', () => { if (mainWindow === window) mainWindow = undefined; });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   void window.loadFile(path.join(__dirname, '../dist/index.html'));
@@ -167,10 +207,13 @@ app.whenReady().then(() => {
   // An unpackaged app has no bundle icon, so the Dock icon is set at launch.
   app.dock?.setIcon(icon);
   createWindow();
+  void outside.resume();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+app.on('will-quit', () => { void outside.stop(); });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

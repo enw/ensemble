@@ -15,6 +15,7 @@ npm run test:smoke      # scripted workspace flow in real Electron
 npm run test:project    # the projects module in plain Node, folder choose/drop, then saved state across restarts
 npm run test:live       # local model adapter, then Live PM with an in-memory model
 npm run test:engineer   # Engineer run, both lanes, apply, IPC and UI
+npm run test:outside    # the outside-control (MCP) server alone, then an agent operating the window
 npm run test:renderer-lane  # renderer lane against real Docker
 ```
 
@@ -32,18 +33,19 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | Path | Role |
 |---|---|
 | `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
-| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard`, `savedState` |
+| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard`, `savedState`, `outsideControl` |
 | `electron/pm.ts` | Live PM prompt and strict validation of turns and replies |
 | `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
 | `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |
 | `electron/engineer/lanes/` | What differs per project shape: `three-file.ts` and `renderer.ts` (the self-repository lane) |
 | `electron/engineer/sandbox.ts` | The one container policy: offline, non-root, bounded, never pulls |
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
+| `electron/outside-control.ts` | Outside control: the loopback MCP server, its token and on/off setting. Holds no project data; every tool call is a question put to the window |
 | `electron/saved-state.ts` | Reads and atomically writes the saved state file, `workspace.json` |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
 | `src/projects.ts` | Projects and every change that can happen to them, each with its inverse; saving and restoring. No React, no window: tested in plain Node by `tests/projects.mjs` |
-| `src/` | React renderer. `main.tsx` wires the panels to `projects.ts`, asks before destructive changes and talks to the PM and the folder chooser. `Navigation.tsx`, `ProjectPanel.tsx` and `WorkspacePanel.tsx` are the three panels, `Layout.tsx` their order and widths, `commands.tsx` the command model with undo history and `CommandPalette.tsx` its ⌘K popup, `Markdown.tsx` renders message text |
-| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png`, `screenshot-dark.png` and `screenshot-commands.png` are the README's pictures of the app |
+| `src/` | React renderer. `main.tsx` wires the panels to `projects.ts`, asks before destructive changes and talks to the PM and the folder chooser. `Navigation.tsx`, `ProjectPanel.tsx` and `WorkspacePanel.tsx` are the three panels, `Layout.tsx` their order and widths, `commands.tsx` the command model with undo history and `CommandPalette.tsx` its ⌘K popup, `Markdown.tsx` renders message text, `activity.ts` says what is working and waiting (pure, tested in Node), `StatusDashboard.tsx` is the floating Activity panel, and `outside.tsx` answers an outside agent's requests |
+| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png`, `screenshot-dark.png`, `screenshot-commands.png` and `screenshot-activity.png` are the README's pictures of the app |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
 ## Invariants
@@ -52,6 +54,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 
 - **Renderer stays sandboxed.** `contextIsolation`, `sandbox`, no Node integration, navigation and new windows denied. New OS capabilities go through a narrow `preload.ts` bridge and a handler that calls `authorizedWindow` and validates its payload shape exactly.
 - **Local only.** The model endpoint is the fixed loopback `127.0.0.1:11434` with model `qwen3.5:4b`. No provider configuration, proxies, redirects, credentials or remote calls.
+- **Outside control is off unless the user turns it on.** Turning it on takes a native consent dialog. The server binds `127.0.0.1` only, requires the token on every request, refuses any request with an `Origin` or a foreign `Host`, and validates tool arguments exactly. An outside agent gets no new powers: it reads what the window shows and runs the window's commands, so Engineer runs and Apply still stop at their own consent dialogs. Do not add a tool that reads files, bypasses a command, or answers a consent dialog.
 - **Nothing reaches the model or disk without native consent.** Engineer runs and Apply each have their own confirmation dialog. The project folder's name and path are never sent to the PM.
 - **Engineer works from committed HEAD**, never the working tree, in disposable non-root offline containers with `--pull=never`. Apply writes only the tested bytes to one file, refuses stale state, and never stages or commits.
 - **State belongs to its project and is saved locally.** The list of projects and each project's name, messages, draft, briefs and folder are written to one JSON file in the user data directory and restored at launch. Engineer results and apply receipts stay session-only. No database, sync or remote storage. Saved content is untrusted when read back: `restore` in `src/projects.ts` validates it, and saved folders are re-checked and re-approved by the main process.
@@ -70,7 +73,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 ## Conventions
 
 - TypeScript strict in both projects. Main process compiles as Node16 CommonJS; the renderer is bundled by Vite.
-- **Every action is a command.** A button, shortcut or palette entry runs a `Command` from `src/commands.tsx`; a component offers its commands with `useCommands` and its buttons call `run(id)`. Do not wire an `onClick` straight to a state change. A change to a project is a `Change` value applied by `apply` in `src/projects.ts`, never a state update written in a view. When `apply` returns an inverse the change is undoable, and `reversible` in `main.tsx` turns that into the command's `Reversal`; do not hand-write undo. Commands that reach outside the window (the PM, the Engineer, Apply, the clipboard) return nothing and are not undoable. Mark a command `hidden` when another component already lists the same action in the palette.
+- **Every action is a command.** A button, shortcut or palette entry runs a `Command` from `src/commands.tsx`; a component offers its commands with `useCommands` and its buttons call `run(id)`. Do not wire an `onClick` straight to a state change. A change to a project is a `Change` value applied by `apply` in `src/projects.ts`, never a state update written in a view. When `apply` returns an inverse the change is undoable, and `reversible` in `main.tsx` turns that into the command's `Reversal`; do not hand-write undo. Commands that reach outside the window (the PM, the Engineer, Apply, the clipboard) return nothing and are not undoable. Mark a command `hidden` when another component already lists the same action in the palette. A command that can be given a value declares `input`, which is how an outside agent supplies a message or a name; ask before a destructive change with `confirmed()`, not `window.confirm`, so an outside agent is not left waiting on a prompt nobody will answer.
 - **Design system: Ledger.** `src/style.css` opens with the color, type and size tokens, each with a light and a dark value. Style with those tokens, never a literal color, and check both themes. Every button uses `.btn`, alone or with `primary`, `quiet`, `danger` or `icon`; do not add another button style. Labels and buttons are monospace; corners are 3 px.
 - Message text is rendered by `src/Markdown.tsx` as React elements. Never put model or user text into the page as HTML.
 - No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image.

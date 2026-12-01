@@ -5,7 +5,10 @@ import "./style.css";
 import { Layout } from "./Layout";
 import { Navigation } from "./Navigation";
 import { ProjectPanel } from "./ProjectPanel";
-import { CommandProvider, useCommands, type Reversal } from "./commands";
+import { StatusDashboard } from "./StatusDashboard";
+import { activity, overview, projectDetail, type Run } from "./activity";
+import { CommandProvider, confirmed, useCommands, type Reversal } from "./commands";
+import { useOutsideControl } from "./outside";
 import { apply, newProject, nextQueued, pmTurns, restore, snapshot, type Change, type Folder, type PMReply, type Projects, type SavedState, type Theme } from "./projects";
 import { WorkspacePanel, type EngineerResult, type EngineerState } from "./WorkspacePanel";
 
@@ -38,7 +41,7 @@ function App({ saved }: { saved: SavedState }) {
   const [{ projects, openId }, setProjects] = useState(current.current);
   const [theme, setTheme] = useState(saved.theme);
   const [dragging, setDragging] = useState(false);
-  const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState>>({});
+  const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState & { projectId: string; briefId: string }>>({});
   const pmInFlight = useRef(false);
   const open = projects.find((project) => project.id === openId) ?? projects[0];
 
@@ -104,11 +107,12 @@ function App({ saved }: { saved: SavedState }) {
       dispatch({ kind: "failed", id });
     } finally { pmInFlight.current = false; }
   }
-  function send() {
-    const text = open.draft.trim();
+  /** Send what was typed, or the text an outside agent supplied, which leaves the draft alone. */
+  function send(supplied?: string) {
+    const text = (supplied ?? open.draft).trim();
     if (!text || open.error) return;
     const queue = !open.sample && pmInFlight.current;
-    dispatch({ kind: "say", id: open.id, text, queue });
+    dispatch({ kind: "say", id: open.id, text, queue, keepDraft: supplied !== undefined });
     if (!open.sample && !queue) void askPM(open.id);
   }
   // When the PM is free, hand it the next project with queued messages.
@@ -122,20 +126,27 @@ function App({ saved }: { saved: SavedState }) {
   function deleteProject(id: string): Reversal | void {
     const project = projects.find((candidate) => candidate.id === id);
     if (!project || project.busy || projects.length < 2) return;
-    if (!window.confirm(`Delete “${project.title}”? Its conversation and briefs will be removed. Files in its folder are not touched.`)) return;
+    if (!confirmed(`Delete “${project.title}”? Its conversation and briefs will be removed. Files in its folder are not touched.`)) return;
     return reversible({ kind: "delete", id });
   }
   function deleteBrief(id: string, briefId: string): Reversal | void {
     const brief = projects.find((project) => project.id === id)?.briefs.find((candidate) => candidate.id === briefId);
-    if (!brief || brief.sample || !window.confirm(`Delete the brief “${brief.title}”? The conversation that led to it is kept.`)) return;
+    if (!brief || brief.sample || !confirmed(`Delete the brief “${brief.title}”? The conversation that led to it is kept.`)) return;
     return reversible({ kind: "deleteBrief", id, briefId });
   }
   function startFresh(): Reversal | void {
     if (open.busy) return;
     if ((open.messages.length > 0 || open.briefs.length > 0 || open.draft.trim() || open.folder) &&
-        !window.confirm("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
+        !confirmed("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
     return reversible({ kind: "startFresh", id: open.id });
   }
+
+  // Engineer runs still current for their project: same folder, same epoch. Older ones are kept only until then.
+  const runs: Run[] = Object.entries(engineerStates).flatMap(([key, { projectId, briefId, ...state }]) => {
+    const project = projects.find((candidate) => candidate.id === projectId);
+    return project && key === `${projectId}:${briefId}:${project.folder?.path ?? ""}:${project.epoch ?? 0}` ? [{ projectId, briefId, ...state }] : [];
+  });
+  const outside = useOutsideControl({ overview: () => overview(current.current, runs), project: (id) => projectDetail(current.current, runs, id) });
 
   const shown = theme ?? "system";
   const commands = useCommands("app", (["system", "light", "dark"] as const).map((name) => ({
@@ -170,6 +181,7 @@ function App({ saved }: { saved: SavedState }) {
   return (
     <>
     {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
+    <StatusDashboard {...activity({ projects, openId }, runs)} outside={outside} />
     <Layout
       actions={
         <>
@@ -219,7 +231,7 @@ function App({ saved }: { saved: SavedState }) {
             onOpenDocument={(document) => { dispatch({ kind: "showDocument", id: open.id, document }); }}
             folder={open.sample ? undefined : open.folder}
             engineer={engineerStates[engineerKey]}
-            onEngineer={(state) => setEngineerStates((previous) => ({ ...previous, [engineerKey]: state }))}
+            onEngineer={(state) => { if (shownBrief) setEngineerStates((previous) => ({ ...previous, [engineerKey]: { ...state, projectId: open.id, briefId: shownBrief.id } })); }}
           />
         ),
       }}
