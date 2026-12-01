@@ -8,7 +8,8 @@ const { plan, run } = require('../dist-electron/engineer/run.js');
 (async () => {
   const root = path.resolve(__dirname, '..');
   const committed = execFileSync('/usr/bin/git', ['-C', root, 'show', 'HEAD:src/style.css'], { encoding: 'utf8' });
-  const line = committed.split('\n').find((candidate) => candidate.trim() && committed.split(candidate).length === 2);
+  // A complete, unique rule, so the comment added after it cannot land inside another comment or a rule.
+  const line = committed.split('\n').find((candidate) => /^\S.*\}$/.test(candidate) && committed.split(candidate).length === 2);
   const planned = await plan(root, 'src/style.css', root);
   const result = await run(planned, 'Add a harmless comment.', { model: async () => ({ oldText: line, newText: `${line}\n/* renderer lane test */` }) });
   assert.match(result.diff, /\+\/\* renderer lane test \*\//);
