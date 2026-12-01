@@ -3,11 +3,12 @@ import { FileText, Plus, Trash2 } from "lucide-react";
 import { maxTitle, projectTitle, type Conversation } from "./conversations";
 
 /** The list of projects, each with its briefs nested beneath it. Projects are added, renamed and deleted here. */
-export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onAdd, onRename, onDelete }: {
+export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onDeleteBrief, onAdd, onRename, onDelete }: {
   conversations: Conversation[];
   activeId: string;
   onSelect: (id: string) => void;
   onOpenBrief: (projectId: string, briefId: string) => void;
+  onDeleteBrief: (projectId: string, briefId: string) => void;
   /** Adds a project, opens it and returns its id. */
   onAdd: () => string;
   onRename: (id: string, title: string) => void;
@@ -73,7 +74,7 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onA
               </button>
             </div>
             {conversation.briefs.length > 0 && <ul className="project-briefs" aria-label={`${conversation.title} briefs`}>
-              {conversation.briefs.map((brief) => <li key={brief.id}>
+              {conversation.briefs.map((brief) => <li key={brief.id} className="project-row">
                 <button
                   type="button"
                   className="brief-choice"
@@ -84,6 +85,9 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onA
                   <FileText size={13} aria-hidden="true" />
                   <span>{brief.title}</span>
                 </button>
+                {brief.live && <button type="button" className="project-delete" aria-label="Delete brief" title={`Delete ${brief.title}`} onClick={() => onDeleteBrief(conversation.id, brief.id)}>
+                  <Trash2 size={12} aria-hidden="true" />
+                </button>}
               </li>)}
             </ul>}
           </div>

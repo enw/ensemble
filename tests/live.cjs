@@ -23,7 +23,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
       let count = 0;
       globalThis.pmModel = localModel.inMemoryModel(async () => {
         count++;
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await (globalThis.pmGate ?? new Promise((resolve) => setTimeout(resolve, 100)));
         if (count === 1) throw new Error('Local model returned HTTP 500.');
         return { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting' };
       });
@@ -55,7 +55,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     await page.locator('.canvas').getByText('Revision 2', { exact: true }).waitFor();
     // Every Live PM brief is listed under Live PM and opens it from any project.
     const liveBriefs = page.getByRole('list', { name: 'Live PM briefs' });
-    assert.equal(await liveBriefs.getByRole('button').count(), 2);
+    assert.equal(await liveBriefs.locator('.brief-choice').count(), 2);
     await liveBriefs.getByRole('button', { name: 'Brief: Revision 3', exact: true }).click();
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Revision 3' }).count(), 1);
     await page.getByRole('button', { name: 'Notes search' }).click();
@@ -91,6 +91,56 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     assert.match(prompt, /phrase checks as observable outcomes/);
     assert.deepEqual(requests[3].messages, [{ role: 'user', content: 'New trial' }]);
     assert.equal(requests[3].maxResponse, 64 * 1024);
+    // Messages sent while the PM is replying wait, then steer it together as one message once that reply is in.
+    await app.evaluate(() => { globalThis.pmGate = new Promise((resolve) => { globalThis.openGate = () => { globalThis.pmGate = undefined; resolve(); }; }); });
+    const send = async (text) => { await message.fill(text); await message.press('Enter'); };
+    await send('Hold on');
+    await page.getByText('Local PM is thinking…').waitFor();
+    for (const text of ['Steer one', 'Dropped', 'Steer two']) await send(text);
+    const queued = page.getByRole('list', { name: 'Queued messages' });
+    assert.equal(await queued.getByText('Queued · steers the PM after its current reply').count(), 3);
+    await queued.getByRole('listitem').filter({ hasText: 'Dropped' }).getByRole('button', { name: 'Remove queued message' }).click();
+    assert.deepEqual(await queued.locator('.markdown').allTextContents(), ['Steer one', 'Steer two']);
+    assert.equal((await app.evaluate(() => globalThis.pmModel.requests)).length, 5);
+    // Another project's message waits for the PM as well.
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('textbox', { name: 'Project name' }).fill('Second');
+    await page.getByRole('textbox', { name: 'Project name' }).press('Enter');
+    await send('Other project');
+    assert.equal(await queued.getByText('Queued · sent when the PM is free').count(), 1);
+    await app.evaluate(() => globalThis.openGate());
+    await page.getByText('Draft 7', { exact: true }).waitFor();
+    assert.equal(await queued.count(), 0);
+    await page.getByRole('button', { name: 'Live PM' }).click();
+    await page.getByText('Draft 6', { exact: true }).waitFor();
+    assert.deepEqual(await page.getByLabel('Conversation messages').locator('.markdown').allTextContents(), ['New trial', 'Draft 4', 'Hold on', 'Draft 5', 'Steer oneSteer two', 'Draft 6']); // one message, two paragraphs
+    const steered = (await app.evaluate(() => globalThis.pmModel.requests))[5].messages;
+    assert.deepEqual(steered.map((turn) => turn.role), ['user', 'assistant', 'user', 'assistant', 'user']);
+    assert.equal(steered[4].content, 'Steer one\n\nSteer two');
+    assert.deepEqual((await app.evaluate(() => globalThis.pmModel.requests))[6].messages, [{ role: 'user', content: 'Other project' }]);
+
+    // A brief the PM wrote can be deleted from Navigation or from Workspace; its conversation stays.
+    const briefNames = () => page.getByRole('list', { name: 'Live PM briefs' }).locator('.brief-choice').allTextContents();
+    assert.deepEqual(await briefNames(), ['Revision 4', 'Revision 5', 'Revision 6']);
+    const briefRow = page.getByRole('list', { name: 'Live PM briefs' }).getByRole('listitem').filter({ hasText: 'Revision 5' });
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await briefRow.getByRole('button', { name: 'Delete brief' }).click();
+    assert.equal((await briefNames()).length, 3);
+    page.once('dialog', (dialog) => dialog.accept());
+    await briefRow.getByRole('button', { name: 'Delete brief' }).click();
+    assert.deepEqual(await briefNames(), ['Revision 4', 'Revision 6']);
+    await page.getByText('Draft 5', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Open brief' }).count(), 2);
+    await page.getByRole('button', { name: 'Open brief' }).last().click();
+    await page.locator('.canvas').getByRole('heading', { name: 'Revision 6' }).waitFor();
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.locator('.canvas').getByRole('button', { name: 'Delete brief' }).click();
+    assert.deepEqual(await briefNames(), ['Revision 4']);
+    assert.deepEqual(await page.locator('.canvas').getByRole('list', { name: 'Briefs' }).locator('strong').allTextContents(), ['Revision 4']);
+    // Sample briefs are built in and cannot be deleted.
+    await page.getByRole('button', { name: 'Brief: Sort bookmarks', exact: true }).click();
+    assert.equal(await page.getByRole('list', { name: 'Bookmark sorting briefs' }).getByRole('button', { name: 'Delete brief' }).count(), 0);
+    assert.equal(await page.locator('.canvas').getByRole('button', { name: 'Delete brief' }).count(), 0);
     console.log('Live PM IPC test passed');
   } finally { await app.close(); await fs.rm(root, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

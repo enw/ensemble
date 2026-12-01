@@ -56,10 +56,9 @@ Each project keeps its own messages, unsent draft, briefs, open brief and folder
 | Add a project | **+** beside PROJECTS, then type its name |
 | Rename a project | Select the open project's name; Return keeps the new name, Escape discards it |
 | Delete a project | The bin that appears when you point at a project; it asks first |
+| Delete a brief | The bin beside a brief in Navigation, or **Delete brief** under the open brief; it asks first |
 
-Deleting a project removes its conversation and briefs from Ensemble. Files in its folder are never touched. The last remaining project cannot be deleted.
-
-The local PM answers one request at a time, so sending waits while another project's request is running.
+Deleting a brief keeps the conversation that led to it; only briefs the PM wrote can be deleted, not the built-in samples. Deleting a project removes its conversation and briefs from Ensemble. Files in its folder are never touched. The last remaining project cannot be deleted.
 
 **Start fresh** clears a project's conversation, briefs and folder, after confirmation.
 
@@ -70,8 +69,11 @@ The local PM answers one request at a time, so sending waits while another proje
 | Send | Return, or the send button |
 | New line | Shift+Return |
 | Try again after a model failure | **Retry** |
+| Steer the PM while it is replying | Just send; see below |
 
 Messages render Markdown: headings, lists, quotes, code and tables. Links are shown but cannot be followed, and markup in a message is displayed as text, never run.
+
+**Steering.** The PM answers one request at a time, and you do not have to wait for it. Anything you send while it is replying is shown as queued. When the current reply arrives, everything queued goes to the PM together as one message, so it can change course. A message sent in one project while the PM is busy in another waits the same way. A queued message can be removed with its × until it is sent. A reply already under way is not interrupted.
 
 A message can be up to 4,000 characters. Only the most recent 19 messages are sent to the model, one request at a time, with a two-minute deadline.
 

@@ -13,6 +13,8 @@ export type Conversation = {
   sample?: boolean;
   messages: Message[];
   draft: string;
+  /** Messages sent while the PM was busy. They go to the PM together, as one message, once its current reply has arrived. */
+  queued?: string[];
   selectedBriefId: string | null;
   briefs: Brief[];
   busy?: boolean;
@@ -76,6 +78,10 @@ const initialConversations: Conversation[] = [
 
 const fresh: SavedWorkspace = { conversations: initialConversations, activeId: initialConversations[0].id };
 
+/** Everything queued becomes one message, because the PM's turns must alternate with yours. */
+export const withQueued = (messages: Message[], queued: string[] = []): Message[] =>
+  queued.length ? [...messages, { id: messages.length, role: "you", text: queued.join("\n\n") }] : messages;
+
 export const maxTitle = 80;
 const maxProjects = 200;
 
@@ -96,7 +102,7 @@ const isProject = (value: unknown): value is Project => isRecord(value) && typeo
 export function snapshot({ conversations, activeId }: SavedWorkspace) {
   return {
     version: 2, activeId,
-    conversations: conversations.map(({ id, title, messages, draft, selectedBriefId, briefs, project }) => ({ id, title, messages, draft, selectedBriefId, briefs: briefs.filter((brief) => brief.live), project })),
+    conversations: conversations.map(({ id, title, messages, queued, draft, selectedBriefId, briefs, project }) => ({ id, title, messages: withQueued(messages, queued), draft, selectedBriefId, briefs: briefs.filter((brief) => brief.live), project })),
   };
 }
 

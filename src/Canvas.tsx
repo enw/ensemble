@@ -19,9 +19,9 @@ function briefText(brief: Brief): string {
     : `Title: ${brief.title}\nOutcome: ${brief.outcome}\nScope: ${brief.scope}\nHow to check: ${brief.check}`;
 }
 
-export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
+export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDeleteBrief, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
   /** The open brief, the project's briefs it was opened from, and how to move between the two. */
-  brief?: Brief; briefs?: Brief[]; onOpenBrief?: (id: string) => void; onShowBriefs?: () => void;
+  brief?: Brief; briefs?: Brief[]; onOpenBrief?: (id: string) => void; onShowBriefs?: () => void; onDeleteBrief?: (id: string) => void;
   folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void;
   /** The project document shown instead of the brief, and how to switch between them. */
   openDocument?: ProjectDocument["id"]; onOpenDocument?: (id: ProjectDocument["id"]) => void;
@@ -82,7 +82,7 @@ export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, folder, 
       <h4>{brief.live ? "Changes" : "Scope"}</h4><p>{brief.scope}</p>
       {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
       <h4>How to check</h4><p>{brief.check}</p>
-      <p className="copy-brief"><button type="button" onClick={() => void copy()}>Copy brief</button> <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
+      <p className="copy-brief"><button type="button" onClick={() => void copy()}>Copy brief</button> {brief.live && onDeleteBrief && <button type="button" className="delete-brief" onClick={() => onDeleteBrief(brief.id)}>Delete brief</button>} <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
       {brief.live && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose a folder to implement this.</p>}

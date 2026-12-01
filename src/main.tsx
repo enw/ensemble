@@ -9,7 +9,7 @@ import "./style.css";
 import { Workspace } from "./Workspace";
 import { Navigation } from "./Navigation";
 import { Markdown } from "./Markdown";
-import { newProject, pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
+import { newProject, pmFailure, restore, snapshot, withQueued, type Conversation, type Message, type SavedWorkspace } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
@@ -36,6 +36,7 @@ function Chat({
   onStartFresh,
   onChooseFolder,
   onClearFolder,
+  onUnqueue,
   pmBusy,
 }: {
   conversation: Conversation;
@@ -46,6 +47,7 @@ function Chat({
   onStartFresh: () => void;
   onChooseFolder: () => void;
   onClearFolder: () => void;
+  onUnqueue: (index: number) => void;
   /** The local PM answers one request at a time, across every project. */
   pmBusy: boolean;
 }) {
@@ -53,7 +55,7 @@ function Chat({
   useLayoutEffect(() => {
     if (timeline.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [conversation.id, conversation.messages.length]);
+  }, [conversation.id, conversation.messages.length, conversation.queued?.length]);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,7 +119,7 @@ function Chat({
                   {message.role === "pm" && <span>{conversation.sample ? "Scripted reply" : "Local model"}</span>}
                 </div>
                 <Markdown text={message.text} />
-                {message.briefId && (
+                {conversation.briefs.some((brief) => brief.id === message.briefId) && (
                   <button
                     className="open-brief"
                     type="button"
@@ -130,7 +132,16 @@ function Chat({
             </article>
           ))}
           {conversation.busy && <p role="status">Local PM is thinking…</p>}
-          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" onClick={onRetry}>Retry</button></div>}
+          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" disabled={pmBusy} onClick={onRetry}>Retry</button></div>}
+          {conversation.queued && conversation.queued.length > 0 && <ul className="queued" aria-label="Queued messages">
+            {conversation.queued.map((text, index) => <li key={index}>
+              <div>
+                <small>{conversation.busy ? "Queued · steers the PM after its current reply" : "Queued · sent when the PM is free"}</small>
+                <Markdown text={text} />
+              </div>
+              <button type="button" aria-label="Remove queued message" title="Remove queued message" onClick={() => onUnqueue(index)}><X size={13} aria-hidden="true" /></button>
+            </li>)}
+          </ul>}
         </div>
         <div className="composer-wrap">
           <form className="composer" onSubmit={submit}>
@@ -145,10 +156,10 @@ function Chat({
               onKeyDown={sendOnReturn}
             />
             <div className="composer-bottom">
-              <span>Start with an idea, big or small</span>
+              <span>{conversation.sample || !pmBusy ? "Start with an idea, big or small" : conversation.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
               <button
                 type="submit"
-                disabled={!conversation.draft.trim() || pmBusy || !!conversation.error}
+                disabled={!conversation.draft.trim() || !!conversation.error}
                 aria-label="Send message"
               >
                 <ArrowUp size={18} />
@@ -261,7 +272,9 @@ function App({ saved }: { saved: SavedWorkspace }) {
 
   function sendMessage() {
     const text = active.draft.trim();
-    if (!text || inFlight.current || active.busy || active.error) return;
+    if (!text || active.error) return;
+    // The PM takes one request at a time. A message sent meanwhile waits and steers it once the current reply is in.
+    if (!active.sample && inFlight.current) return updateActive((c) => ({ ...c, draft: "", queued: [...(c.queued ?? []), text] }));
     const messages: Message[] = [...active.messages, { id: active.messages.length, role: "you", text }];
     if (!active.sample) {
       updateActive((c) => ({ ...c, draft: "", messages }));
@@ -269,6 +282,22 @@ function App({ saved }: { saved: SavedWorkspace }) {
     } else {
       updateActive((c) => ({ ...c, draft: "", messages: [...messages, { id: messages.length, role: "pm", text: scriptedReply, briefId: c.briefs[0].id }] }));
     }
+  }
+
+  // When the PM is free, hand it the next project with queued messages.
+  useEffect(() => {
+    if (inFlight.current) return;
+    const next = conversations.find((c) => !c.sample && !c.error && c.queued?.length);
+    if (!next) return;
+    const messages = withQueued(next.messages, next.queued);
+    updateProject(next.id, (c) => ({ ...c, queued: undefined, messages }));
+    void requestLive(next.id, messages, next.briefs);
+  }, [conversations]);
+
+  function deleteBrief(projectId: string, briefId: string) {
+    const brief = conversations.find((c) => c.id === projectId)?.briefs.find((b) => b.id === briefId);
+    if (!brief?.live || !window.confirm(`Delete the brief “${brief.title}”? The conversation that led to it is kept.`)) return;
+    updateProject(projectId, (c) => ({ ...c, briefs: c.briefs.filter((b) => b.id !== briefId), selectedBriefId: c.selectedBriefId === briefId ? null : c.selectedBriefId }));
   }
 
   const shownBrief = active.briefs.find((brief) => brief.id === active.selectedBriefId);
@@ -293,6 +322,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
               setActiveId(project.id);
               return project.id;
             }}
+            onDeleteBrief={deleteBrief}
             onRename={(id, title) => updateProject(id, (c) => ({ ...c, title }))}
             onDelete={(id) => {
               const index = conversations.findIndex((c) => c.id === id);
@@ -318,6 +348,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
             onSend={sendMessage}
             onRetry={() => void requestLive(active.id, active.messages, active.briefs)}
             pmBusy={conversations.some((c) => c.busy)}
+            onUnqueue={(index) => updateActive((c) => ({ ...c, queued: c.queued?.filter((_, i) => i !== index) }))}
             onChooseFolder={() => void selectProject(active.id)}
             onClearFolder={() => { invalidateProject(active.id); updateActive((c) => ({ ...c, project: undefined, projectError: undefined })); }}
             onStartFresh={() => {
@@ -325,7 +356,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
               if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
                   !window.confirm("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
               invalidateProject(active.id);
-              updateActive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
+              updateActive((c) => ({ ...c, messages: [], briefs: [], queued: undefined, draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
             onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id, openDocument: undefined }))}
           />
@@ -334,6 +365,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
           <Canvas
             key={`${activeId}:${active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
             brief={shownBrief}
+            onDeleteBrief={(id) => deleteBrief(active.id, id)}
             briefs={active.briefs}
             onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id }))}
             onShowBriefs={() => updateActive((conversation) => ({ ...conversation, selectedBriefId: null, openDocument: undefined }))}
