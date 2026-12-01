@@ -81,6 +81,11 @@ Ensemble today starts at a requested change and ends at a tested diff. Nothing a
 2. **User-facing documents sit alongside the existing ones.** Users and jobs, Evidence and Learnings join Data model, Design system, Architecture and Glossary; they do not replace them.
 3. **"Did it work?" is answered in three ways, in this order of arrival:** by the user's own judgement; by synthetic testing, meaning a scripted run of the user's task against the built change to see whether the stated difference shows up; and eventually by usage data.
 
+4. **The PM writes the user-facing documents from the conversation.** The user corrects them; they are not a form to fill in.
+5. **Usage data means real usage.** It is not simulated or estimated.
+6. **An existing brief with no stated user is flagged, not blocked or rewritten.**
+7. **Bug fixes go through the same loop.** A fix is a brief like any other: the stated user is whoever hits the bug, the difference is the behaviour they should get instead, and the evidence is how to reproduce it.
+
 ### What should make it work
 
 - A brief with nobody behind it cannot be written, so the question gets asked every time.
@@ -96,10 +101,17 @@ Ensemble today starts at a requested change and ends at a tested diff. Nothing a
 
 ### Still open
 
-- Who writes the user-facing documents: the user, the PM from the conversation, or both.
-- What a synthetic test is concretely for each project shape, and where it runs.
-- Where usage data would come from in a local-only tool.
-- What happens to an existing brief with no stated user.
+- What a synthetic test is concretely for each project shape, and where it runs. To be worked out when we get there.
+- How real usage data reaches a local-only tool.
+
+### Also to explore with this app
+
+These are interests, not commitments, and none is designed yet.
+
+- **Memory.** What a project, and the PM, should remember between conversations and between projects, and what the user can see and correct of it. Learnings and Evidence are the first pieces.
+- **Focus.** How the app keeps attention on one thing: what is in front of the user, what waits, and what the PM is allowed to interrupt with.
+- **Conversation.** What the exchange with the PM should feel like beyond question and answer: steering, queued messages, and when it should push back.
+- **Operating Ensemble from outside, as an MCP server.** Another agent could list projects, send a message, read a brief or start a run. The command model is the right base, since every action already has an id, a title, an enabled state and one way to run. What is missing: commands only exist inside the window; actions that take a value, such as a message's text or a new name, have no declared inputs; and results are not returned to a caller. The consent rules would not change: an Engineer run or Apply started from outside still stops at the native dialog.
 
 ## First useful workflow: from chat to approved brief
 
