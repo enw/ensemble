@@ -25,7 +25,7 @@ const path = require('node:path');
     await queue(folder);
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText(folder, { exact: true }).waitFor();
-    assert.equal(await page.locator('.project-bar strong').textContent(), 'project <safe>');
+    assert.equal(await page.locator('.folder-bar strong').textContent(), 'project <safe>');
     assert.equal(await page.getByRole('group', { name: 'Folder' }).count(), 1);
     await page.getByLabel('Your message').fill('Draft remains');
     // A folder belongs to its project: opening another project's brief leaves it behind, and it is back on return.
@@ -39,7 +39,7 @@ const path = require('node:path');
     await queue(longFolder);
     await page.getByRole('button', { name: 'Replace folder' }).click();
     await page.getByText(longFolder, { exact: true }).waitFor();
-    for (const selector of ['.project-bar strong', '.project-path']) {
+    for (const selector of ['.folder-bar strong', '.folder-path']) {
       const element = page.locator(selector);
       assert.equal(await element.getAttribute('title'), await element.textContent());
       assert.equal(await element.evaluate((el) => getComputedStyle(el).textOverflow), 'ellipsis');

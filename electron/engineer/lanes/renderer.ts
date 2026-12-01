@@ -4,7 +4,7 @@ import path from 'node:path';
 import { committedFile, git } from '../../git';
 import type { Lane } from '../run';
 
-const targets = ['src/main.tsx', 'src/Chat.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/Navigation.tsx', 'src/style.css'];
+const targets = ['src/main.tsx', 'src/ProjectPanel.tsx', 'src/WorkspacePanel.tsx', 'src/Layout.tsx', 'src/Navigation.tsx', 'src/style.css'];
 /** Build inputs: the running checkout must match HEAD byte-for-byte. */
 const config = ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.electron.json', 'vite.config.mts'];
 /** Code that decides how checks run: the running checkout must match HEAD byte-for-byte. */
@@ -54,7 +54,7 @@ export const rendererLane: Lane = {
   // The whole main process is snapshotted so both TypeScript projects typecheck in the container.
   async snapshotFiles(root, commit) {
     const electron = (await git(root, 'ls-tree', '-r', '--name-only', commit, '--', 'electron')).toString('utf8').split('\n').filter(Boolean);
-    return [...targets, 'src/conversations.ts', 'src/commands.tsx', 'src/CommandPalette.tsx', 'src/Markdown.tsx', 'src/vite-env.d.ts', ...config, ...electron];
+    return [...targets, 'src/projects.ts', 'src/commands.tsx', 'src/CommandPalette.tsx', 'src/Markdown.tsx', 'src/vite-env.d.ts', ...config, ...electron];
   },
   async verify({ root, commit, files }, sandbox) {
     for (const file of config) if (!(await trustedFile(root, file)).equals(files.get(file)!)) throw new Error(`Trusted build input differs from HEAD: ${file}`);

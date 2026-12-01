@@ -88,13 +88,13 @@ const { execFileSync } = require('node:child_process');
       dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 1 }; };
       return root;
     });
-    assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, ['src/main.tsx', 'src/Chat.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/Navigation.tsx', 'src/style.css']);
+    assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, ['src/main.tsx', 'src/ProjectPanel.tsx', 'src/WorkspacePanel.tsx', 'src/Layout.tsx', 'src/Navigation.tsx', 'src/style.css']);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change' })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath: '../package.json' })).error);
-    assert.deepEqual((await invoke({ folder: selfFolder, brief: 'change', targetPath: 'src/Canvas.tsx' })).result, { synthetic: 'self' });
-    assert.deepEqual(await app.evaluate(() => globalThis.selfArgs), [selfFolder, 'src/Canvas.tsx', 'change']);
-    assert.match((await app.evaluate(() => globalThis.confirmOptions.detail)), /committed src\/Canvas\.tsx.*local Ollama/s);
+    assert.deepEqual((await invoke({ folder: selfFolder, brief: 'change', targetPath: 'src/WorkspacePanel.tsx' })).result, { synthetic: 'self' });
+    assert.deepEqual(await app.evaluate(() => globalThis.selfArgs), [selfFolder, 'src/WorkspacePanel.tsx', 'change']);
+    assert.match((await app.evaluate(() => globalThis.confirmOptions.detail)), /committed src\/WorkspacePanel\.tsx.*local Ollama/s);
     console.log('Engineer IPC tests passed');
   } finally { await app.close(); await fs.rm(folder, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

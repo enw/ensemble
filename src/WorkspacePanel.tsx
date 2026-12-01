@@ -1,29 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Layers2 } from "lucide-react";
 import { useCommands, type Reversal } from "./commands";
-import { projectDocuments, type ProjectDocument } from "./conversations";
+import { projectDocuments, type Brief, type Folder, type ProjectDocument } from "./projects";
 
-export type Brief = {
-  id: string; title: string; outcome: string; scope: string; check: string;
-  staysSame?: string; live?: boolean;
-};
 type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
 export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string };
-export type Project = { name: string; path: string; targets: string[] };
 /** One brief's Engineer progress. Owned by the app so it survives leaving the brief and coming back. */
 export type EngineerState = { targetPath?: string; busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean };
 
 /** The brief as plain text: what Copy brief puts on the clipboard and what the Engineer receives. */
 function briefText(brief: Brief): string {
-  return brief.live
+  return !brief.sample
     ? `Title: ${brief.title}\nChanges: ${brief.scope}\nStays the same: ${brief.staysSame}\nChecks: ${brief.check}`
     : `Title: ${brief.title}\nOutcome: ${brief.outcome}\nScope: ${brief.scope}\nHow to check: ${brief.check}`;
 }
 
-export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDeleteBrief, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
+export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, onDeleteBrief, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
   /** The open brief, the project's briefs it was opened from, and how to move between the two. */
   brief?: Brief; briefs?: Brief[]; onOpenBrief?: (id: string) => void; onShowBriefs?: () => void; onDeleteBrief?: (id: string) => Reversal | void;
-  folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void;
+  folder?: Folder; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void;
   /** The project document shown instead of the brief, and how to switch between them. */
   openDocument?: ProjectDocument["id"]; onOpenDocument?: (id: ProjectDocument["id"]) => void;
 }) {
@@ -36,7 +31,7 @@ export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDelete
   useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
 
   async function implement() {
-    if (!brief?.live || !folder || state.busy) return;
+    if ((!brief || brief.sample) || !folder || state.busy) return;
     setState({ busy: true });
     try {
       const result = await window.localEngineer.run({ folder: folder.path, brief: briefText(brief), targetPath });
@@ -71,32 +66,32 @@ export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDelete
     ...projectDocuments.map((item) => ({ id: `workspace.document:${item.id}`, group: "Workspace", title: `Show document: ${item.title}`, disabled: item.id === openDocument, run: () => onOpenDocument?.(item.id) })),
     ...briefs.map((item) => ({ id: `workspace.brief:${item.id}`, group: "Workspace", title: `Open brief: ${item.title}`, hidden: true, run: () => onOpenBrief?.(item.id) })),
     { id: "brief.copy", group: "Brief", title: brief ? `Copy brief: ${brief.title}` : "Copy brief", hidden: !brief, disabled: !brief, run: () => void copy() },
-    { id: "brief.delete", group: "Brief", title: "Delete brief", hidden: true, disabled: !brief?.live, run: () => brief && onDeleteBrief?.(brief.id) },
-    { id: "engineer.implement", group: "Engineer", title: brief ? `Implement this: ${brief.title}` : "Implement this", hidden: !brief?.live, disabled: !brief?.live || !folder || state.busy, run: () => void implement() },
+    { id: "brief.delete", group: "Brief", title: "Delete brief", hidden: true, disabled: (!brief || brief.sample), run: () => brief && onDeleteBrief?.(brief.id) },
+    { id: "engineer.implement", group: "Engineer", title: brief ? `Implement this: ${brief.title}` : "Implement this", hidden: (!brief || brief.sample), disabled: (!brief || brief.sample) || !folder || state.busy, run: () => void implement() },
     { id: "engineer.apply", group: "Engineer", title: "Apply change", hidden: !canApply, disabled: !canApply || state.busy, run: () => void apply() },
   ]);
 
-  return <aside className="canvas" aria-labelledby="canvas-title">
-    <h2 id="canvas-title" className="sr-only">Workspace</h2>
-    <div className="canvas-tabs" role="tablist" aria-label="Project documents">
+  return <aside className="workspace-panel" aria-labelledby="workspace-title">
+    <h2 id="workspace-title" className="sr-only">Workspace</h2>
+    <div className="workspace-tabs" role="tablist" aria-label="Project documents">
       <button type="button" role="tab" aria-selected={!shownDocument} onClick={() => run("workspace.briefs")}>Briefs</button>
       {projectDocuments.map((item) => <button type="button" role="tab" key={item.id} aria-selected={item.id === openDocument} onClick={() => run(`workspace.document:${item.id}`)}>{item.title}</button>)}
     </div>
-    {shownDocument ? <div className="canvas-brief">
+    {shownDocument ? <div className="workspace-content">
       <div className="eyebrow">PROJECT DOCUMENT · NOT WRITTEN YET</div>
       <h3>{shownDocument.title}</h3>
       <p>{shownDocument.purpose}</p>
       <p className="document-empty">Nothing here yet.</p>
-    </div> : brief ? <div className="canvas-brief">
+    </div> : brief ? <div className="workspace-content">
       <button type="button" className="btn quiet all-briefs" onClick={() => run("workspace.briefs")}>← All briefs</button>
-      <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
+      <div className="eyebrow">{!brief.sample ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
       <h3>{brief.title}</h3>
-      {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
-      <h4>{brief.live ? "Changes" : "Scope"}</h4><p>{brief.scope}</p>
-      {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
+      {brief.sample && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
+      <h4>{!brief.sample ? "Changes" : "Scope"}</h4><p>{brief.scope}</p>
+      {!brief.sample && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
       <h4>How to check</h4><p>{brief.check}</p>
-      <p className="copy-brief"><button type="button" className="btn" onClick={() => run("brief.copy")}>Copy brief</button> {brief.live && onDeleteBrief && <button type="button" className="btn danger" onClick={() => run("brief.delete")}>Delete brief</button>} <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
-      {brief.live && <section aria-label="Engineer">
+      <p className="copy-brief"><button type="button" className="btn" onClick={() => run("brief.copy")}>Copy brief</button> {!brief.sample && onDeleteBrief && <button type="button" className="btn danger" onClick={() => run("brief.delete")}>Delete brief</button>} <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
+      {!brief.sample && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose a folder to implement this.</p>}
         {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => { const target = event.target.value; execute({ id: "engineer.target", group: "Engineer", title: `Target file: ${target}`, run: () => onEngineer?.({ targetPath: target }) }); }}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
@@ -113,12 +108,12 @@ export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDelete
           <h4>Proposed replacement: {targetPath}</h4><pre className="replacement">{state.result.replacement}</pre>
         </>}
       </section>}
-    </div> : briefs.length > 0 ? <div className="canvas-brief">
+    </div> : briefs.length > 0 ? <div className="workspace-content">
       <div className="eyebrow">BRIEFS</div>
       <ul className="brief-list" aria-label="Briefs">
-        {briefs.map((item) => <li key={item.id}><button type="button" onClick={() => run(`workspace.brief:${item.id}`)}><strong>{item.title}</strong><small>{item.live ? "Draft scope brief" : "Sample scope brief"}</small></button></li>)}
+        {briefs.map((item) => <li key={item.id}><button type="button" onClick={() => run(`workspace.brief:${item.id}`)}><strong>{item.title}</strong><small>{!item.sample ? "Draft scope brief" : "Sample scope brief"}</small></button></li>)}
       </ul>
-    </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>This project's briefs will be listed here.</p><span>NOTHING HERE YET</span></div>}
+    </div> : <div className="workspace-empty"><div className="workspace-empty-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>This project's briefs will be listed here.</p><span>NOTHING HERE YET</span></div>}
     <div className="canvas-footer">A little room to think.</div>
   </aside>;
 }

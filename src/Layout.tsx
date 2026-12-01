@@ -1,20 +1,20 @@
 import React, { useRef, useState } from "react";
 import { useCommands, type Reversal } from "./commands";
 
-type Panel = "Navigation" | "Chat" | "Workspace";
-const initialOrder: Panel[] = ["Navigation", "Chat", "Workspace"];
+type Panel = "Navigation" | "Project" | "Workspace";
+const initialOrder: Panel[] = ["Navigation", "Project", "Workspace"];
 const minimum: Record<Panel, number> = {
   Navigation: 180,
-  Chat: 280,
+  Project: 280,
   Workspace: 220,
 };
 const initialWeights: Record<Panel, number> = {
   Navigation: 1,
-  Chat: 3,
+  Project: 3,
   Workspace: 1.4,
 };
 
-export function Workspace({
+export function Layout({
   panels,
   titles,
   actions,
@@ -27,7 +27,7 @@ export function Workspace({
 }) {
   const [order, setOrder] = useState(initialOrder);
   const [weights, setWeights] = useState(initialWeights);
-  const workspace = useRef<HTMLDivElement>(null);
+  const panelsNode = useRef<HTMLDivElement>(null);
 
   /** A layout change that undo can take back. */
   function arrange(nextOrder: Panel[], nextWeights: Record<Panel, number>): Reversal {
@@ -44,7 +44,7 @@ export function Workspace({
   }
 
   function resize(left: Panel, right: Panel, delta: number) {
-    const container = workspace.current;
+    const container = panelsNode.current;
     if (!container) return;
     const leftElement = container.querySelector<HTMLElement>(
       `[data-panel="${left}"]`,
@@ -118,17 +118,16 @@ export function Workspace({
     .join(" 8px ");
   const unchanged = order.every((panel, index) => panel === initialOrder[index]) && order.every((panel) => weights[panel] === initialWeights[panel]);
   // Dragging a divider is direct manipulation, like typing, and is not a command.
-  const name = (panel: Panel) => panel === "Chat" ? "Project" : panel;
   const { run } = useCommands("layout", [
     { id: "layout.reset", group: "Layout", title: "Reset layout", disabled: unchanged, run: () => arrange(initialOrder, initialWeights) },
     ...order.flatMap((panel, index) => [
-      { id: `layout.left:${panel}`, group: "Layout", title: `Move ${name(panel)} left`, disabled: index === 0, run: () => move(panel, -1) },
-      { id: `layout.right:${panel}`, group: "Layout", title: `Move ${name(panel)} right`, disabled: index === order.length - 1, run: () => move(panel, 1) },
+      { id: `layout.left:${panel}`, group: "Layout", title: `Move ${panel} left`, disabled: index === 0, run: () => move(panel, -1) },
+      { id: `layout.right:${panel}`, group: "Layout", title: `Move ${panel} right`, disabled: index === order.length - 1, run: () => move(panel, 1) },
     ]),
   ]);
   return (
-    <div className="workspace-shell">
-      <div className="layout-toolbar" aria-label="Layout controls">
+    <div className="layout">
+      <div className="top-bar" aria-label="Layout controls">
         <span className="brand">
           {/* The Trio mark from assets/icon.svg, redrawn here because the renderer cannot load files outside src. */}
           <svg className="brand-mark" viewBox="100 100 824 824" aria-hidden="true">
@@ -152,8 +151,8 @@ export function Workspace({
         </button>
       </div>
       <div
-        className="workspace"
-        ref={workspace}
+        className="layout-panels"
+        ref={panelsNode}
         style={{ gridTemplateColumns: columns }}
       >
         {order.flatMap((panel, index) => {

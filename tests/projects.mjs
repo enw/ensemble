@@ -1,0 +1,108 @@
+// The projects module in plain Node: what each change does, and that undoing it puts things back.
+import assert from 'node:assert/strict';
+import { apply, newProject, nextQueued, pmTurns, restore, snapshot } from '../src/projects.ts';
+
+const start = restore(null);
+assert.deepEqual(start.projects.map((project) => project.title), ['Live PM', 'Bookmark sorting', 'Notes search']);
+assert.equal(start.openId, 'live');
+const after = (state, ...changes) => changes.reduce((current, change) => apply(current, change).state, state);
+const project = (state, id) => state.projects.find((candidate) => candidate.id === id);
+/** Applying a change, then its inverse, then that inverse's inverse, lands where each step says it should. */
+function roundTrip(state, change) {
+  const done = apply(state, change);
+  assert.ok(done.inverse, `${change.kind} can be undone`);
+  const undone = apply(done.state, done.inverse);
+  const redone = apply(undone.state, undone.inverse);
+  return { done: done.state, undone: undone.state, redone: redone.state };
+}
+const withoutEpoch = (state) => ({ ...state, projects: state.projects.map(({ epoch, ...rest }) => rest) });
+
+// Adding opens the new project; undoing removes it and reopens the one before.
+const added = newProject();
+let trip = roundTrip(start, { kind: 'add', project: added });
+assert.equal(trip.done.openId, added.id);
+assert.deepEqual(withoutEpoch(trip.undone), { projects: start.projects, openId: 'live' });
+assert.equal(trip.redone.projects.length, 4);
+// Redo brings back the project as it had become, not the empty one that was first added.
+const typed = after(trip.done, { kind: 'draft', id: added.id, draft: 'kept' });
+const removed = apply(typed, { kind: 'delete', id: added.id });
+assert.equal(project(apply(removed.state, removed.inverse).state, added.id).draft, 'kept');
+
+// Renaming trims, refuses an empty or unchanged name, and undoes to the old name.
+trip = roundTrip(start, { kind: 'rename', id: 'notes', title: '  Notes   finder ' });
+assert.equal(project(trip.done, 'notes').title, 'Notes finder');
+assert.equal(project(trip.undone, 'notes').title, 'Notes search');
+for (const title of ['   ', 'Notes search']) assert.equal(apply(start, { kind: 'rename', id: 'notes', title }).inverse, undefined);
+
+// Deleting opens a neighbour and can be undone in place; the last project and a busy one stay.
+trip = roundTrip(after(start, { kind: 'open', id: 'bookmarks' }), { kind: 'delete', id: 'bookmarks' });
+assert.deepEqual([trip.done.projects.map((p) => p.id), trip.done.openId], [['live', 'notes'], 'notes']);
+assert.deepEqual([trip.undone.projects.map((p) => p.id), trip.undone.openId], [['live', 'bookmarks', 'notes'], 'bookmarks']);
+assert.deepEqual(trip.redone.projects.map((p) => p.id), ['live', 'notes']);
+const one = after(start, { kind: 'delete', id: 'bookmarks' }, { kind: 'delete', id: 'notes' });
+assert.equal(apply(one, { kind: 'delete', id: 'live' }).state, one);
+const busy = after(start, { kind: 'say', id: 'live', text: 'Hello' }, { kind: 'asking', id: 'live' });
+assert.equal(apply(busy, { kind: 'delete', id: 'live' }).state, busy);
+
+// A sample project replies by script with its built-in brief; a PM project waits for the PM.
+const sample = after(start, { kind: 'say', id: 'bookmarks', text: 'Sort them' });
+assert.deepEqual(project(sample, 'bookmarks').messages.map((m) => [m.role, m.briefId]), [['you', undefined], ['pm', 'bookmark-brief']]);
+assert.deepEqual(project(busy, 'live').messages.map((m) => m.role), ['you']);
+assert.equal(project(busy, 'live').busy, true);
+
+// Messages sent while the PM is busy queue, then become one message; an errored project is skipped.
+const queued = after(busy, { kind: 'say', id: 'live', text: 'One', queue: true }, { kind: 'say', id: 'live', text: 'Dropped', queue: true }, { kind: 'say', id: 'live', text: 'Two', queue: true }, { kind: 'unqueue', id: 'live', index: 1 });
+assert.deepEqual(project(queued, 'live').queued, ['One', 'Two']);
+assert.equal(project(queued, 'live').messages.length, 1);
+const reply = { kind: 'brief', text: 'Draft ready', title: 'Sorting', changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test it' };
+const replied = after(queued, { kind: 'replied', id: 'live', reply });
+assert.equal(nextQueued(replied).id, 'live');
+assert.equal(nextQueued(after(queued, { kind: 'failed', id: 'live' })), undefined);
+const flushed = after(replied, { kind: 'flush', id: 'live' });
+assert.deepEqual(project(flushed, 'live').messages.map((m) => m.text), ['Hello', 'Draft ready', 'One\n\nTwo']);
+assert.equal(project(flushed, 'live').queued, undefined);
+// The PM is sent alternating turns, with an earlier brief's content beside the reply that produced it.
+assert.deepEqual(pmTurns(project(flushed, 'live')).map((turn) => turn.role), ['user', 'assistant', 'user']);
+assert.match(pmTurns(project(flushed, 'live'))[1].content, /^Draft ready\nChanges: Add sorting\nStays same: Keep search\nChecks: Test it$/);
+const long = after(start, ...Array.from({ length: 30 }, (_, i) => ({ kind: 'say', id: 'notes', text: `m${i}`.padEnd(5000, 'x') })));
+assert.equal(pmTurns(project(long, 'notes')).length, 19);
+assert.equal(pmTurns(project(long, 'notes')).find((turn) => turn.role === 'user').content.length, 4000);
+// What is queued is saved as a sent message, so nothing typed is lost.
+assert.deepEqual(snapshot(queued).projects[0].messages.map((m) => m.text), ['Hello', 'One\n\nTwo']);
+
+// A PM brief can be deleted and put back where it was, still open; a sample brief cannot be deleted.
+const briefId = project(replied, 'live').briefs[0].id;
+trip = roundTrip(after(replied, { kind: 'openBrief', id: 'live', briefId }), { kind: 'deleteBrief', id: 'live', briefId });
+assert.deepEqual([project(trip.done, 'live').briefs.length, project(trip.done, 'live').openBriefId], [0, null]);
+assert.deepEqual([project(trip.undone, 'live').briefs[0].id, project(trip.undone, 'live').openBriefId], [briefId, briefId]);
+assert.equal(apply(start, { kind: 'deleteBrief', id: 'bookmarks', briefId: 'bookmark-brief' }).inverse, undefined);
+// Opening a brief opens its project and leaves a document tab.
+const opened = after(start, { kind: 'showDocument', id: 'notes', document: 'glossary' }, { kind: 'openBrief', id: 'notes', briefId: 'notes-brief' });
+assert.deepEqual([opened.openId, project(opened, 'notes').openBriefId, project(opened, 'notes').openDocument], ['notes', 'notes-brief', undefined]);
+
+// A folder change, and a fresh start, each make earlier Engineer results stale and can be undone.
+const folder = { name: 'app', path: '/tmp/app', targets: ['src/index.js'] };
+trip = roundTrip(start, { kind: 'setFolder', id: 'live', folder });
+assert.deepEqual([project(trip.done, 'live').folder, project(trip.done, 'live').epoch], [folder, 1]);
+assert.deepEqual([project(trip.undone, 'live').folder, project(trip.undone, 'live').epoch], [undefined, 2]);
+const full = after(replied, { kind: 'setFolder', id: 'live', folder }, { kind: 'draft', id: 'live', draft: 'typing' });
+trip = roundTrip(full, { kind: 'startFresh', id: 'live' });
+assert.deepEqual([project(trip.done, 'live').messages, project(trip.done, 'live').briefs, project(trip.done, 'live').draft, project(trip.done, 'live').folder], [[], [], '', undefined]);
+assert.deepEqual(withoutEpoch(trip.undone), withoutEpoch(full));
+assert.equal(apply(busy, { kind: 'startFresh', id: 'live' }).state, busy);
+
+// Saving and restoring keeps projects, order, names and the theme; sample briefs come from the app, not the file.
+const saved = JSON.parse(JSON.stringify(snapshot({ ...after(full, { kind: 'rename', id: 'notes', title: 'Finder' }, { kind: 'delete', id: 'bookmarks' }), theme: 'dark' })));
+assert.equal(saved.version, 3);
+assert.equal(JSON.stringify(saved).includes('Search notes'), false);
+const back = restore(saved);
+assert.deepEqual([back.projects.map((p) => p.title), back.theme, back.openId], [['Live PM', 'Finder'], 'dark', 'live']);
+assert.deepEqual([project(back, 'live').folder, project(back, 'live').briefs[0].title, project(back, 'notes').briefs[0].title], [folder, 'Sorting', 'Search notes']);
+// Files written before version 3 still open: other key names, a "live" flag on briefs, and in version 1 no project list.
+const v2 = { version: 2, activeId: 'notes', theme: 'light', conversations: [{ id: 'live', title: 'Mine', messages: [{ id: 0, role: 'you', text: 'Hi' }], draft: '', selectedBriefId: 'live-1', project: folder, briefs: [{ id: 'live-1', title: 'Old', outcome: '', scope: 's', check: 'c', staysSame: 'k', live: true }] }, { id: 'notes', title: 'Notes search', messages: [], draft: 'd', selectedBriefId: null, briefs: [] }] };
+const old = restore(v2);
+assert.deepEqual([old.projects.map((p) => p.title), old.openId, old.theme], [['Mine', 'Notes search'], 'notes', 'light']);
+assert.deepEqual([project(old, 'live').folder, project(old, 'live').openBriefId, project(old, 'live').briefs[0].sample, project(old, 'live').error !== undefined], [folder, 'live-1', undefined, true]);
+assert.deepEqual(restore({ version: 1, activeId: 'notes', conversations: [] }).projects.map((p) => p.id), ['live', 'bookmarks', 'notes']);
+for (const broken of [null, 7, { version: 9 }, { version: 3, projects: 'x' }, { version: 3, projects: [{ id: 'a' }] }]) assert.deepEqual(restore(broken).projects.map((p) => p.id), ['live', 'bookmarks', 'notes']);
+console.log('Projects module tests passed');

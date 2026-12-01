@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { rootIdentity, makeReceipt: make, applyReceipt } = require('../dist-electron/apply.js');
-const allowed = ['src/index.js', 'src/Canvas.tsx', 'src/../package.json', 'package.json', 'src/nested/file.js'];
+const allowed = ['src/index.js', 'src/WorkspacePanel.tsx', 'src/../package.json', 'package.json', 'src/nested/file.js'];
 const makeReceipt = (folder, root, commit, replacement, target = 'src/index.js') => make(folder, root, commit, replacement, target, allowed);
 
 (async () => {
@@ -16,21 +16,21 @@ const makeReceipt = (folder, root, commit, replacement, target = 'src/index.js')
     await fs.mkdir(path.join(folder, 'src'));
     const file = path.join(folder, 'src/index.js');
     await fs.writeFile(file, 'original\n');
-    const renderer = path.join(folder, 'src/Canvas.tsx');
+    const renderer = path.join(folder, 'src/WorkspacePanel.tsx');
     await fs.writeFile(renderer, 'renderer original\n');
-    git('add', 'src/index.js', 'src/Canvas.tsx');
+    git('add', 'src/index.js', 'src/WorkspacePanel.tsx');
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
     const commit = git('rev-parse', 'HEAD');
     const receipt = async () => makeReceipt(folder, await rootIdentity(folder), commit, 'replacement\n');
     await assert.rejects(makeReceipt(folder, await rootIdentity(folder), commit, 'x', 'src/../package.json'), /Unsupported/);
     await assert.rejects(makeReceipt(folder, await rootIdentity(folder), commit, 'x', 'package.json'), /Unsupported/);
     await assert.rejects(makeReceipt(folder, await rootIdentity(folder), commit, 'x', 'src/nested/file.js'), /Unsupported/);
-    await assert.rejects(make(folder, await rootIdentity(folder), commit, 'x', 'src/index.js', ['src/Canvas.tsx']), /Unsupported/);
-    let rendererReceipt = await makeReceipt(folder, await rootIdentity(folder), commit, 'renderer replacement\n', 'src/Canvas.tsx');
+    await assert.rejects(make(folder, await rootIdentity(folder), commit, 'x', 'src/index.js', ['src/WorkspacePanel.tsx']), /Unsupported/);
+    let rendererReceipt = await makeReceipt(folder, await rootIdentity(folder), commit, 'renderer replacement\n', 'src/WorkspacePanel.tsx');
     await fs.writeFile(renderer, 'dirty\n');
     await assert.rejects(applyReceipt(rendererReceipt), /working/);
     await fs.writeFile(renderer, 'renderer original\n');
-    rendererReceipt = await makeReceipt(folder, await rootIdentity(folder), commit, 'renderer replacement\n', 'src/Canvas.tsx');
+    rendererReceipt = await makeReceipt(folder, await rootIdentity(folder), commit, 'renderer replacement\n', 'src/WorkspacePanel.tsx');
     await applyReceipt(rendererReceipt);
     assert.equal(await fs.readFile(renderer, 'utf8'), 'renderer replacement\n');
     assert.equal(await fs.readFile(file, 'utf8'), 'original\n');

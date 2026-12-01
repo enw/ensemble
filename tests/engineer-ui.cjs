@@ -81,7 +81,7 @@ const path = require('node:path');
     await page.getByText(selfRoot, { exact: true }).waitFor();
     await run.click();
     await page.getByRole('button', { name: 'Apply change' }).waitFor();
-    await page.getByLabel('Target file').selectOption('src/Canvas.tsx');
+    await page.getByLabel('Target file').selectOption('src/WorkspacePanel.tsx');
     assert.equal(await page.getByRole('button', { name: 'Apply change' }).count(), 0);
     assert.equal(await page.getByText('Build and test passed').count(), 0);
     await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, folder);

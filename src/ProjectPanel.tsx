@@ -2,11 +2,11 @@ import React, { useLayoutEffect, useRef } from "react";
 import { ArrowUp, Sparkles, X } from "lucide-react";
 import { useCommands, type Reversal } from "./commands";
 import { Markdown } from "./Markdown";
-import type { Conversation } from "./conversations";
+import type { Project } from "./projects";
 
 /** One project's conversation with the PM: its folder bar, messages, queued messages and composer. */
-export function Chat({
-  conversation,
+export function ProjectPanel({
+  project,
   onDraftChange,
   onSend,
   onOpenBrief,
@@ -17,7 +17,7 @@ export function Chat({
   onUnqueue,
   pmBusy,
 }: {
-  conversation: Conversation;
+  project: Project;
   onDraftChange: (draft: string) => void;
   onSend: () => void;
   onOpenBrief: (id: string) => void;
@@ -33,16 +33,16 @@ export function Chat({
   useLayoutEffect(() => {
     if (timeline.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [conversation.id, conversation.messages.length, conversation.queued?.length]);
+  }, [project.id, project.messages.length, project.queued?.length]);
 
-  const openable = conversation.messages.flatMap((message) => conversation.briefs.some((brief) => brief.id === message.briefId) ? [message.briefId!] : []);
+  const openable = project.messages.flatMap((message) => project.briefs.some((brief) => brief.id === message.briefId) ? [message.briefId!] : []);
   const { run } = useCommands("chat", [
-    { id: "message.send", group: "Project", title: "Send message", shortcut: "⏎", disabled: !conversation.draft.trim() || !!conversation.error, run: onSend },
-    { id: "message.retry", group: "Project", title: "Retry the PM", hidden: !conversation.error, disabled: !conversation.error || pmBusy, run: onRetry },
-    { id: "project.fresh", group: "Project", title: `Start fresh: ${conversation.title}`, hidden: conversation.sample, disabled: conversation.sample || conversation.busy, run: onStartFresh },
-    { id: "folder.choose", group: "Folder", title: conversation.project ? "Replace folder" : "Choose folder", run: onChooseFolder },
-    { id: "folder.clear", group: "Folder", title: "Clear folder", hidden: !conversation.project, disabled: !conversation.project, run: onClearFolder },
-    ...(conversation.queued ?? []).map((text, index) => ({ id: `queue.remove:${index}`, group: "Project", title: `Remove queued message: ${text.slice(0, 40)}`, run: () => onUnqueue(index) })),
+    { id: "message.send", group: "Project", title: "Send message", shortcut: "⏎", disabled: !project.draft.trim() || !!project.error, run: onSend },
+    { id: "message.retry", group: "Project", title: "Retry the PM", hidden: !project.error, disabled: !project.error || pmBusy, run: onRetry },
+    { id: "project.fresh", group: "Project", title: `Start fresh: ${project.title}`, hidden: project.sample, disabled: project.sample || project.busy, run: onStartFresh },
+    { id: "folder.choose", group: "Folder", title: project.folder ? "Replace folder" : "Choose folder", run: onChooseFolder },
+    { id: "folder.clear", group: "Folder", title: "Clear folder", hidden: !project.folder, disabled: !project.folder, run: onClearFolder },
+    ...(project.queued ?? []).map((text, index) => ({ id: `queue.remove:${index}`, group: "Project", title: `Remove queued message: ${text.slice(0, 40)}`, run: () => onUnqueue(index) })),
     // Navigation lists every brief in the palette already.
     ...openable.map((id) => ({ id: `brief.open:${id}`, group: "Briefs", title: "Open brief", hidden: true, run: () => onOpenBrief(id) })),
   ]);
@@ -58,29 +58,29 @@ export function Chat({
     run("message.send");
   }
   return (
-    <main className="chat" aria-label={`Project ${conversation.title}`}>
-      <div className="project-bar" role="group" aria-label="Folder">
+    <main className="project-panel" aria-label={`Project ${project.title}`}>
+      <div className="folder-bar" role="group" aria-label="Folder">
         <button
           type="button"
           className="btn icon folder-button"
-          aria-label={conversation.project ? "Replace folder" : "Choose folder"}
-          title={conversation.project ? "Replace this project's folder" : "Choose a folder for this project, or drop one anywhere"}
+          aria-label={project.folder ? "Replace folder" : "Choose folder"}
+          title={project.folder ? "Replace this project's folder" : "Choose a folder for this project, or drop one anywhere"}
           onClick={() => run("folder.choose")}
         >
-          <span aria-hidden="true">{conversation.project ? "📂" : "📁"}</span>
+          <span aria-hidden="true">{project.folder ? "📂" : "📁"}</span>
         </button>
-        <div className={conversation.project ? "folder-name" : "folder-name empty"}>
-          <strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
-          {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
+        <div className={project.folder ? "folder-name" : "folder-name empty"}>
+          <strong title={project.folder?.name}>{project.folder?.name ?? "No folder"}</strong>
+          {project.folder && <span className="folder-path" title={project.folder.path}>{project.folder.path}</span>}
         </div>
-        {conversation.project && <button type="button" className="btn icon folder-clear" aria-label="Clear folder" title="Clear folder" onClick={() => run("folder.clear")}><X size={13} aria-hidden="true" /></button>}
+        {project.folder && <button type="button" className="btn icon folder-clear" aria-label="Clear folder" title="Clear folder" onClick={() => run("folder.clear")}><X size={13} aria-hidden="true" /></button>}
         <span className="status">
-          <span /> {conversation.sample ? "Scripted sample" : "Local Ollama · qwen3.5:4b"}
+          <span /> {project.sample ? "Scripted sample" : "Local Ollama · qwen3.5:4b"}
         </span>
-        {!conversation.sample && <button type="button" className="btn quiet" disabled={conversation.busy} onClick={() => run("project.fresh")}>Start fresh</button>}
-        {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
+        {!project.sample && <button type="button" className="btn quiet" disabled={project.busy} onClick={() => run("project.fresh")}>Start fresh</button>}
+        {project.folderError && <span role="alert">{project.folderError}</span>}
       </div>
-      <div className="chat-body">
+      <div className="conversation-area">
         <div
           ref={timeline}
           className="timeline"
@@ -98,7 +98,7 @@ export function Chat({
               any work begins.
             </p>
           </div>
-          {conversation.messages.map((message) => (
+          {project.messages.map((message) => (
             <article className="message" key={message.id}>
               <div className={`message-avatar ${message.role}`}>
                 {message.role === "you" ? "Y" : "PM"}
@@ -106,10 +106,10 @@ export function Chat({
               <div className="message-content">
                 <div className="message-heading">
                   <strong>{message.role === "you" ? "You" : "PM"}</strong>
-                  {message.role === "pm" && <span>{conversation.sample ? "Scripted reply" : "Local model"}</span>}
+                  {message.role === "pm" && <span>{project.sample ? "Scripted reply" : "Local model"}</span>}
                 </div>
                 <Markdown text={message.text} />
-                {conversation.briefs.some((brief) => brief.id === message.briefId) && (
+                {project.briefs.some((brief) => brief.id === message.briefId) && (
                   <button
                     className="btn open-brief"
                     type="button"
@@ -121,12 +121,12 @@ export function Chat({
               </div>
             </article>
           ))}
-          {conversation.busy && <p role="status">Local PM is thinking…</p>}
-          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" className="btn" disabled={pmBusy} onClick={() => run("message.retry")}>Retry</button></div>}
-          {conversation.queued && conversation.queued.length > 0 && <ul className="queued" aria-label="Queued messages">
-            {conversation.queued.map((text, index) => <li key={index}>
+          {project.busy && <p role="status">Local PM is thinking…</p>}
+          {project.error && <div role="alert"><p>{project.error}</p><button type="button" className="btn" disabled={pmBusy} onClick={() => run("message.retry")}>Retry</button></div>}
+          {project.queued && project.queued.length > 0 && <ul className="queued" aria-label="Queued messages">
+            {project.queued.map((text, index) => <li key={index}>
               <div>
-                <small>{conversation.busy ? "Queued · steers the PM after its current reply" : "Queued · sent when the PM is free"}</small>
+                <small>{project.busy ? "Queued · steers the PM after its current reply" : "Queued · sent when the PM is free"}</small>
                 <Markdown text={text} />
               </div>
               <button type="button" className="btn icon quiet" aria-label="Remove queued message" title="Remove queued message" onClick={() => run(`queue.remove:${index}`)}><X size={13} aria-hidden="true" /></button>
@@ -141,16 +141,16 @@ export function Chat({
               rows={3}
               maxLength={4000}
               placeholder="Describe what you’d like to work on…"
-              value={conversation.draft}
+              value={project.draft}
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={sendOnReturn}
             />
             <div className="composer-bottom">
-              <span>{conversation.sample || !pmBusy ? "Start with an idea, big or small" : conversation.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
+              <span>{project.sample || !pmBusy ? "Start with an idea, big or small" : project.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
               <button
                 type="submit"
                 className="btn primary icon"
-                disabled={!conversation.draft.trim() || !!conversation.error}
+                disabled={!project.draft.trim() || !!project.error}
                 aria-label="Send message"
               >
                 <ArrowUp size={18} />

@@ -46,7 +46,7 @@ const { launch } = require('./launch.cjs');
 
     // After a restart the last project is open, and every project has what it had.
     ({ app, page, message } = await open());
-    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Notes search');
+    assert.equal(await page.locator('[data-panel="Project"] .panel-controls span').textContent(), 'Project - Notes search');
     await page.getByText('First note', { exact: true }).waitFor();
     assert.equal(await message.inputValue(), 'Unsent notes draft');
     assert.equal(await page.getByText(folder, { exact: true }).count(), 0);
@@ -54,7 +54,7 @@ const { launch } = require('./launch.cjs');
     await page.getByText('Please add sorting', { exact: true }).waitFor();
     assert.equal(await message.inputValue(), 'Unsent live draft');
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
-    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sorting' }).count(), 1);
+    assert.equal(await page.locator('.workspace-panel').getByRole('heading', { name: 'Sorting' }).count(), 1);
     // The restored folder is approved again, so the Engineer can run on it.
     await page.getByRole('button', { name: 'Implement this' }).click();
     await page.getByText('Building candidate…').waitFor();
@@ -94,16 +94,16 @@ const { launch } = require('./launch.cjs');
     await page.getByRole('textbox', { name: 'Project name' }).fill('Notes finder');
     await page.getByRole('textbox', { name: 'Project name' }).press('Enter');
     await page.evaluate(() => { window.confirm = () => true; });
-    await page.locator('.project-row', { hasText: 'Bookmark sorting' }).getByRole('button', { name: 'Delete project' }).click();
+    await page.locator('.nav-row', { hasText: 'Bookmark sorting' }).getByRole('button', { name: 'Delete project' }).click();
     for (const name of ['Theme: Light', 'Theme: Dark']) { await page.getByRole('button', { name: /^Theme:/ }).click(); await page.getByRole('button', { name }).waitFor(); }
     await saved((text) => text.includes('Notes finder') && text.includes('Unsent reading draft') && !text.includes('bookmarks') && text.includes('"theme":"dark"'));
     await app.close();
 
     ({ app, page, message } = await open());
-    assert.deepEqual(await page.locator('.conversation-choice').allTextContents(), ['Live PM', 'Notes finder', 'Reading list']);
+    assert.deepEqual(await page.locator('.project-choice').allTextContents(), ['Live PM', 'Notes finder', 'Reading list']);
     assert.equal(await page.getByRole('button', { name: 'Theme: Dark' }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
-    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Notes finder');
+    assert.equal(await page.locator('[data-panel="Project"] .panel-controls span').textContent(), 'Project - Notes finder');
     await page.getByText('First note', { exact: true }).waitFor();
     assert.equal(await page.getByRole('list', { name: 'Notes finder briefs' }).getByRole('button', { name: 'Brief: Search notes' }).count(), 1);
     await page.getByRole('button', { name: 'Reading list' }).click();
@@ -114,16 +114,16 @@ const { launch } = require('./launch.cjs');
     // A workspace saved before projects could be added or deleted still opens with its three projects.
     fs.writeFileSync(stateFile, JSON.stringify({ version: 1, activeId: 'notes', conversations: [{ id: 'notes', messages: [{ id: 0, role: 'you', text: 'Older note' }], draft: '', selectedBriefId: null, briefs: [] }] }));
     ({ app, page, message } = await open());
-    assert.deepEqual(await page.locator('.conversation-choice').allTextContents(), ['Live PM', 'Bookmark sorting', 'Notes search']);
+    assert.deepEqual(await page.locator('.project-choice').allTextContents(), ['Live PM', 'Bookmark sorting', 'Notes search']);
     await page.getByText('Older note', { exact: true }).waitFor();
     await app.close();
 
     // An unreadable file starts a fresh workspace instead of failing to open.
     fs.writeFileSync(stateFile, '{"version":1,"conversations":"broken"');
     ({ app, page, message } = await open());
-    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Live PM');
+    assert.equal(await page.locator('[data-panel="Project"] .panel-controls span').textContent(), 'Project - Live PM');
     assert.equal(await page.getByText('First note').count(), 0);
-    assert.equal(await page.evaluate(() => window.workspaceState.save([]).then(() => false, () => true)), true);
+    assert.equal(await page.evaluate(() => window.savedState.save([]).then(() => false, () => true)), true);
     await app.close();
     console.log('Saved workspace tests passed');
   } finally {

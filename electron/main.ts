@@ -6,7 +6,7 @@ import { askPM, validateTurns } from './pm';
 import { plan, run, targets } from './engineer/run';
 import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
-import { readState, writeState } from './workspace-state';
+import { readState, writeState } from './saved-state';
 
 const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
 
@@ -36,29 +36,32 @@ async function directory(candidate: unknown) {
   } catch { throw new Error('Choose an existing folder, not a file.'); }
 }
 
-ipcMain.handle('project:choose', async (event) => {
+ipcMain.handle('folder:choose', async (event) => {
   const window = authorizedWindow(event);
   const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
   return result.canceled || result.filePaths.length !== 1 ? null : approveFolder(event.sender, await directory(result.filePaths[0]));
 });
-ipcMain.handle('project:drop', async (event, candidate: unknown) => {
+ipcMain.handle('folder:drop', async (event, candidate: unknown) => {
   authorizedWindow(event);
   return approveFolder(event.sender, await directory(candidate));
 });
 
 const stateFile = () => path.join(app.getPath('userData'), 'workspace.json');
 
-ipcMain.handle('workspace:load', async (event) => {
+ipcMain.handle('state:load', async (event) => {
   authorizedWindow(event);
-  const saved = await readState(stateFile()) as { conversations?: unknown } | null;
+  const saved = await readState(stateFile()) as { projects?: unknown; conversations?: unknown } | null;
   // Saved folders are checked and approved again; one that has gone is dropped from its project.
-  for (const conversation of Array.isArray(saved?.conversations) ? saved.conversations : []) {
-    if (!conversation || typeof conversation !== 'object' || !conversation.project) continue;
-    conversation.project = await directory(conversation.project.path).then((folder) => approveFolder(event.sender, folder)).catch(() => undefined);
+  // Before version 3 of the file, the projects were "conversations" and each folder was its "project".
+  for (const [list, key] of [[saved?.projects, 'folder'], [saved?.conversations, 'project']] as const) {
+    for (const project of Array.isArray(list) ? list : []) {
+      if (!project || typeof project !== 'object' || !project[key]) continue;
+      project[key] = await directory(project[key].path).then((folder) => approveFolder(event.sender, folder)).catch(() => undefined);
+    }
   }
   return saved;
 });
-ipcMain.handle('workspace:save', async (event, state: unknown) => {
+ipcMain.handle('state:save', async (event, state: unknown) => {
   authorizedWindow(event);
   await writeState(stateFile(), state);
 });

@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { FileText, Plus, Trash2 } from "lucide-react";
 import { useCommands, type Reversal } from "./commands";
-import { maxTitle, projectTitle, type Conversation } from "./conversations";
+import { maxTitle, projectTitle, type Project } from "./projects";
 
 /** The list of projects, each with its briefs nested beneath it. Projects are added, renamed and deleted here. */
-export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onDeleteBrief, onAdd, onRename, onDelete }: {
-  conversations: Conversation[];
-  activeId: string;
+export function Navigation({ projects, openId, onSelect, onOpenBrief, onDeleteBrief, onAdd, onRename, onDelete }: {
+  projects: Project[];
+  openId: string;
   onSelect: (id: string) => void;
   onOpenBrief: (projectId: string, briefId: string) => void;
   onDeleteBrief: (projectId: string, briefId: string) => Reversal | void;
   /** Adds a project and opens it. */
-  onAdd: () => { id: string; reversal: Reversal };
+  onAdd: () => { id: string; reversal: Reversal | void };
   onRename: (id: string, title: string) => Reversal | void;
   onDelete: (id: string) => Reversal | void;
 }) {
@@ -19,44 +19,44 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onD
   /** Keep the typed name if it is usable; otherwise the project keeps the name it had. */
   function finishRenaming() {
     const title = renaming && projectTitle(renaming.title);
-    const project = conversations.find((conversation) => conversation.id === renaming?.id);
-    if (renaming && project && title) execute({ id: "project.rename", group: "Projects", title: `Rename project: ${project.title} to ${title}`, run: () => onRename(renaming.id, title) });
+    const renamed = projects.find((project) => project.id === renaming?.id);
+    if (renaming && renamed && title) execute({ id: "project.rename", group: "Projects", title: `Rename project: ${renamed.title} to ${title}`, run: () => onRename(renaming.id, title) });
     setRenaming(undefined);
   }
   const { run, execute } = useCommands("navigation", [
     { id: "project.add", group: "Projects", title: "Add project", run: () => { const { id, reversal } = onAdd(); setRenaming({ id, title: "" }); return reversal; } },
-    ...conversations.flatMap((conversation) => [
-      { id: `project.open:${conversation.id}`, group: "Projects", title: `Open project: ${conversation.title}`, disabled: conversation.id === activeId, run: () => onSelect(conversation.id) },
-      { id: `project.rename:${conversation.id}`, group: "Projects", title: `Rename project: ${conversation.title}`, run: () => { onSelect(conversation.id); setRenaming({ id: conversation.id, title: conversation.title }); } },
-      { id: `project.delete:${conversation.id}`, group: "Projects", title: `Delete project: ${conversation.title}`, disabled: conversations.length < 2 || conversation.busy, run: () => onDelete(conversation.id) },
-      ...conversation.briefs.flatMap((brief) => [
-        { id: `brief.open:${conversation.id}:${brief.id}`, group: "Briefs", title: `Open brief: ${brief.title} (${conversation.title})`, run: () => onOpenBrief(conversation.id, brief.id) },
-        { id: `brief.delete:${conversation.id}:${brief.id}`, group: "Briefs", title: `Delete brief: ${brief.title} (${conversation.title})`, hidden: !brief.live, disabled: !brief.live, run: () => onDeleteBrief(conversation.id, brief.id) },
+    ...projects.flatMap((project) => [
+      { id: `project.open:${project.id}`, group: "Projects", title: `Open project: ${project.title}`, disabled: project.id === openId, run: () => onSelect(project.id) },
+      { id: `project.rename:${project.id}`, group: "Projects", title: `Rename project: ${project.title}`, run: () => { onSelect(project.id); setRenaming({ id: project.id, title: project.title }); } },
+      { id: `project.delete:${project.id}`, group: "Projects", title: `Delete project: ${project.title}`, disabled: projects.length < 2 || project.busy, run: () => onDelete(project.id) },
+      ...project.briefs.flatMap((brief) => [
+        { id: `brief.open:${project.id}:${brief.id}`, group: "Briefs", title: `Open brief: ${brief.title} (${project.title})`, run: () => onOpenBrief(project.id, brief.id) },
+        { id: `brief.delete:${project.id}:${brief.id}`, group: "Briefs", title: `Delete brief: ${brief.title} (${project.title})`, hidden: brief.sample, disabled: brief.sample, run: () => onDeleteBrief(project.id, brief.id) },
       ]),
     ]),
   ]);
   return (
     <aside className="navigation" aria-label="Navigation">
-      <nav className="nav-section conversations" aria-label="Projects">
+      <nav className="project-list" aria-label="Projects">
         <div className="section-label">
           <span>PROJECTS</span>
           <button type="button" className="btn icon quiet" aria-label="Add project" title="Add project" onClick={() => run("project.add")}>
             <Plus size={14} aria-hidden="true" />
           </button>
         </div>
-        {conversations.map((conversation) => (
-          <div key={conversation.id}>
-            <div className="project-row">
-              {renaming?.id === conversation.id ? (
+        {projects.map((project) => (
+          <div key={project.id}>
+            <div className="nav-row">
+              {renaming?.id === project.id ? (
                 <input
                   className="project-rename"
                   aria-label="Project name"
                   autoFocus
                   maxLength={maxTitle}
-                  placeholder={conversation.title}
+                  placeholder={project.title}
                   value={renaming.title}
                   onFocus={(event) => event.target.select()}
-                  onChange={(event) => setRenaming({ id: conversation.id, title: event.target.value })}
+                  onChange={(event) => setRenaming({ id: project.id, title: event.target.value })}
                   onBlur={finishRenaming}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") finishRenaming();
@@ -66,40 +66,40 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onD
               ) : (
                 <button
                   type="button"
-                  className="conversation-choice"
-                  aria-current={conversation.id === activeId ? "page" : undefined}
-                  title={conversation.id === activeId ? "Rename this project" : undefined}
-                  onClick={() => run(`project.${conversation.id === activeId ? "rename" : "open"}:${conversation.id}`)}
+                  className="project-choice"
+                  aria-current={project.id === openId ? "page" : undefined}
+                  title={project.id === openId ? "Rename this project" : undefined}
+                  onClick={() => run(`project.${project.id === openId ? "rename" : "open"}:${project.id}`)}
                 >
-                  <span className="conversation-dot" aria-hidden="true" />
-                  <span>{conversation.title}</span>
+                  <span className="project-dot" aria-hidden="true" />
+                  <span>{project.title}</span>
                 </button>
               )}
               {/* The project's name is in the tooltip, not the label, so a project is still the only button called by its name. */}
               <button
                 type="button"
-                className="btn icon project-delete"
+                className="btn icon row-delete"
                 aria-label="Delete project"
-                title={conversations.length < 2 ? "The last project cannot be deleted" : conversation.busy ? "Wait for the PM to finish" : `Delete ${conversation.title}`}
-                disabled={conversations.length < 2 || conversation.busy}
-                onClick={() => run(`project.delete:${conversation.id}`)}
+                title={projects.length < 2 ? "The last project cannot be deleted" : project.busy ? "Wait for the PM to finish" : `Delete ${project.title}`}
+                disabled={projects.length < 2 || project.busy}
+                onClick={() => run(`project.delete:${project.id}`)}
               >
                 <Trash2 size={13} aria-hidden="true" />
               </button>
             </div>
-            {conversation.briefs.length > 0 && <ul className="project-briefs" aria-label={`${conversation.title} briefs`}>
-              {conversation.briefs.map((brief) => <li key={brief.id} className="project-row">
+            {project.briefs.length > 0 && <ul className="project-briefs" aria-label={`${project.title} briefs`}>
+              {project.briefs.map((brief) => <li key={brief.id} className="nav-row">
                 <button
                   type="button"
                   className="brief-choice"
                   aria-label={`Brief: ${brief.title}`}
-                  aria-pressed={conversation.id === activeId && conversation.selectedBriefId === brief.id && !conversation.openDocument}
-                  onClick={() => run(`brief.open:${conversation.id}:${brief.id}`)}
+                  aria-pressed={project.id === openId && project.openBriefId === brief.id && !project.openDocument}
+                  onClick={() => run(`brief.open:${project.id}:${brief.id}`)}
                 >
                   <FileText size={13} aria-hidden="true" />
                   <span>{brief.title}</span>
                 </button>
-                {brief.live && <button type="button" className="btn icon project-delete" aria-label="Delete brief" title={`Delete ${brief.title}`} onClick={() => run(`brief.delete:${conversation.id}:${brief.id}`)}>
+                {!brief.sample && <button type="button" className="btn icon row-delete" aria-label="Delete brief" title={`Delete ${brief.title}`} onClick={() => run(`brief.delete:${project.id}:${brief.id}`)}>
                   <Trash2 size={12} aria-hidden="true" />
                 </button>}
               </li>)}

@@ -207,7 +207,7 @@ Open the brief, review it, and select **Implement this**.
 
 Ensemble can propose changes to its own interface. Launch it from its repository root and choose that same root as the folder. A **Target file** menu appears with the editable renderer files:
 
-`src/main.tsx` · `src/Chat.tsx` · `src/Canvas.tsx` · `src/Workspace.tsx` · `src/Navigation.tsx` · `src/style.css`
+`src/main.tsx` · `src/ProjectPanel.tsx` · `src/WorkspacePanel.tsx` · `src/Layout.tsx` · `src/Navigation.tsx` · `src/style.css`
 
 The brief and the committed target file go to the local model. A disposable committed snapshot is then built and smoke tested in a browser, each in its own offline container.
 
@@ -232,14 +232,14 @@ Things to know:
 npm run typecheck           # renderer and main-process TypeScript
 npm run build               # typecheck, bundle the renderer, compile the main process
 npm run test:smoke          # the scripted workspace flow in real Electron
-npm run test:project        # folder choose and drop, then the saved workspace across restarts
+npm run test:project        # the projects module, folder choose and drop, then saved state across restarts
 npm run test:live           # the local model adapter, then Live PM with an in-memory model
 npm run test:engineer       # the Engineer pipeline, both lanes, Apply, IPC and UI
 npm run test:renderer-lane  # the Ensemble lane against real Docker
 ```
 
 - No test contacts Ollama, needs credentials or uses private data. Model replies are substituted in-process.
-- Every Electron test runs with its own temporary user data directory, so tests never read or overwrite your saved workspace.
+- Every Electron test runs with its own temporary user data directory, so tests never read or overwrite your saved projects.
 - `test:engineer` needs the local Docker daemon and the `node:26-bookworm-slim` image.
 - `test:renderer-lane` reads committed HEAD, so commit first, and needs the prepared image.
 
@@ -261,4 +261,5 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code l
 
 - [PRODUCT.md](PRODUCT.md): the job Ensemble is for, and how we will know it is worth building further.
 - [AGENTS.md](AGENTS.md): the guide for working on the code.
+- [CONTEXT.md](CONTEXT.md): the glossary. What project, brief, folder, Workspace and the rest mean.
 - [SLICES.md](SLICES.md): the original walking-skeleton plan, kept for history.
