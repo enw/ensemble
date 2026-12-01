@@ -30,7 +30,7 @@ const path = require('node:path');
     const message = page.getByLabel('Your message');
     await message.fill('Live draft');
     await searchBrief.focus(); await page.keyboard.press('Enter');
-    assert.equal(await page.getByRole('heading', { name: 'Notes search' }).count(), 1);
+    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Notes search');
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Search notes' }).count(), 1);
     assert.equal(await searchBrief.getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Live PM' }).click();
@@ -59,6 +59,18 @@ const path = require('node:path');
     assert.equal(await message.inputValue(), '');
     assert.equal(await message.evaluate((element) => element === document.activeElement && element.selectionStart === 0 && element.selectionEnd === 0), true);
     await page.getByRole('button', { name: 'Open brief' }).click();
+    // Messages render Markdown, including tables, as elements; markup in a message stays text.
+    await message.fill('## Plan\n\n- **Bold** and `code`\n\n| Option | Cost |\n|---|--:|\n| A <b>x</b> | 1 |\n| B | 2 |');
+    await message.press('Enter');
+    const table = page.getByLabel('Conversation messages').getByRole('table');
+    assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['Option', 'Cost']);
+    assert.deepEqual(await table.getByRole('cell').allTextContents(), ['A <b>x</b>', '1', 'B', '2']);
+    assert.equal(await table.getByRole('cell').nth(1).evaluate((cell) => cell.style.textAlign), 'right');
+    const timelineMessages = page.getByLabel('Conversation messages');
+    assert.equal(await timelineMessages.getByRole('heading', { name: 'Plan' }).count(), 1);
+    assert.equal(await timelineMessages.locator('li strong').textContent(), 'Bold');
+    assert.equal(await timelineMessages.locator('li code').textContent(), 'code');
+    assert.equal(await timelineMessages.locator('b').count(), 0);
     // Copy brief sends the brief's text to the OS clipboard; the test records it instead of overwriting the real one.
     await app.evaluate(({ clipboard }) => { clipboard.writeText = (text) => { globalThis.copiedText = text; }; });
     await page.getByRole('button', { name: 'Copy brief' }).click();

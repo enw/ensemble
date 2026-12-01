@@ -6,7 +6,7 @@
 
 Everything runs on your machine: a local Ollama model, local Docker, local files. There are no accounts, no API keys and no remote calls.
 
-![Ensemble with a project open: Navigation on the left, Chat in the centre, and a brief in Workspace on the right](assets/screenshot.png)
+![Ensemble with a project open: Navigation on the left, the project's chat in the centre, and a brief in Workspace on the right](assets/screenshot.png)
 
 > **This is a proof of concept.** The PM is real. The Engineer is a deliberately narrow experiment that works on two project shapes only. See [PRODUCT.md](PRODUCT.md) for what it is trying to learn.
 
@@ -33,7 +33,7 @@ No Ollama yet? The app still launches, and the two sample projects work without 
 
 ## A two-minute tour
 
-The window has three panels: **Navigation**, **Chat** and **Workspace**.
+The window has three panels: **Navigation**, the open **Project** and **Workspace**.
 
 1. **Ask for something.** *Live PM* is selected at launch. Describe a change and press Return. The PM replies with either one targeted question or a draft brief.
 2. **Open the brief.** Select **Open brief** on the reply. It appears in Workspace beside the conversation, stating what changes, what stays the same, and how to check it.
@@ -61,6 +61,8 @@ Each project keeps its own messages, unsent draft, briefs, open brief and folder
 | New line | Shift+Return |
 | Try again after a model failure | **Retry** |
 
+Messages render Markdown: headings, lists, quotes, code and tables. Links are shown but cannot be followed, and markup in a message is displayed as text, never run.
+
 A message can be up to 4,000 characters. Only the most recent 19 messages are sent to the model, one request at a time, with a two-minute deadline.
 
 ### Workspace
@@ -70,7 +72,7 @@ A message can be up to 4,000 characters. Only the most recent 19 messages are se
 
 ### A project's folder
 
-Select **Choose folder**, or drop exactly one folder anywhere in the window. **Replace folder** and **Clear folder** change it. Cancelling the chooser leaves the current folder as it was.
+Select the 📁 button at the top of the project, or drop exactly one folder anywhere in the window. The folder's name and path then appear beside the button: select the button again to replace the folder, or the × to clear it. Cancelling the chooser leaves the current folder as it was.
 
 Choosing a folder only validates that it is a directory. Its contents are not read, and neither its name nor its path is ever sent to the PM. Only a confirmed Engineer run reads files from it.
 

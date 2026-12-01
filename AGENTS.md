@@ -39,7 +39,7 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
 | `electron/workspace-state.ts` | Reads and atomically writes the saved workspace file |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
-| `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Workspace.tsx` owns layout |
+| `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Workspace.tsx` owns layout, `Markdown.tsx` renders message text |
 | `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png` is the README's picture of the app |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
@@ -67,6 +67,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 ## Conventions
 
 - TypeScript strict in both projects. Main process compiles as Node16 CommonJS; the renderer is bundled by Vite.
+- Message text is rendered by `src/Markdown.tsx` as React elements. Never put model or user text into the page as HTML.
 - No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image.
 - Validate untrusted values (IPC payloads, model output) by exact key set and bounded size, and reject rather than coerce.
 - Keep files under 500 lines. `src/main.tsx` is close; split by responsibility before adding much to it.

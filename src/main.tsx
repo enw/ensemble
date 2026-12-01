@@ -3,10 +3,12 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
   Sparkles,
+  X,
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { Navigation } from "./Navigation";
+import { Markdown } from "./Markdown";
 import { pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
@@ -61,25 +63,26 @@ function Chat({
     onSend();
   }
   return (
-    <main className="chat" aria-labelledby="chat-title">
-      <header className="chat-header">
-        <div>
-          <div className="eyebrow">PROJECT</div>
-          <h1 id="chat-title">{conversation.title}</h1>
-        </div>
-        <div className="chat-header-actions">
-          <span className="status">
-            <span /> {conversation.id === "live" ? "Local Ollama · qwen3.5:4b" : "Scripted sample"}
-          </span>
-          {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
-        </div>
-      </header>
+    <main className="chat" aria-label={`Project ${conversation.title}`}>
       <div className="project-bar" role="group" aria-label="Folder">
-        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
+        <button
+          type="button"
+          className="folder-button"
+          aria-label={conversation.project ? "Replace folder" : "Choose folder"}
+          title={conversation.project ? "Replace this project's folder" : "Choose a folder for this project, or drop one anywhere"}
+          onClick={onChooseFolder}
+        >
+          <span aria-hidden="true">{conversation.project ? "📂" : "📁"}</span>
+        </button>
+        <div className={conversation.project ? "folder-name" : "folder-name empty"}>
+          <strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
           {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
         </div>
-        <button type="button" onClick={onChooseFolder}>{conversation.project ? "Replace folder" : "Choose folder"}</button>
-        {conversation.project && <button type="button" onClick={onClearFolder}>Clear folder</button>}
+        {conversation.project && <button type="button" className="folder-clear" aria-label="Clear folder" title="Clear folder" onClick={onClearFolder}><X size={13} aria-hidden="true" /></button>}
+        <span className="status">
+          <span /> {conversation.id === "live" ? "Local Ollama · qwen3.5:4b" : "Scripted sample"}
+        </span>
+        {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
         {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
       </div>
       <div className="chat-body">
@@ -110,7 +113,7 @@ function Chat({
                   <strong>{message.role === "you" ? "You" : "PM"}</strong>
                   {message.role === "pm" && <span>{conversation.id === "live" ? "Local model" : "Scripted reply"}</span>}
                 </div>
-                <p>{message.text}</p>
+                <Markdown text={message.text} />
                 {message.briefId && (
                   <button
                     className="open-brief"
@@ -272,6 +275,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
     <>
     {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
     <Workspace
+      titles={{ Chat: `Project - ${active.title}` }}
       panels={{
         Navigation: (
           <Navigation

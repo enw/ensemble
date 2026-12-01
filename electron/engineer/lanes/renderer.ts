@@ -54,7 +54,7 @@ export const rendererLane: Lane = {
   // The whole main process is snapshotted so both TypeScript projects typecheck in the container.
   async snapshotFiles(root, commit) {
     const electron = (await git(root, 'ls-tree', '-r', '--name-only', commit, '--', 'electron')).toString('utf8').split('\n').filter(Boolean);
-    return [...targets, 'src/conversations.ts', 'src/vite-env.d.ts', ...config, ...electron];
+    return [...targets, 'src/conversations.ts', 'src/Markdown.tsx', 'src/vite-env.d.ts', ...config, ...electron];
   },
   async verify({ root, commit, files }, sandbox) {
     for (const file of config) if (!(await trustedFile(root, file)).equals(files.get(file)!)) throw new Error(`Trusted build input differs from HEAD: ${file}`);

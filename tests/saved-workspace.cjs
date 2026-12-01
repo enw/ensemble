@@ -46,7 +46,7 @@ const { launch } = require('./launch.cjs');
 
     // After a restart the last project is open, and every project has what it had.
     ({ app, page, message } = await open());
-    assert.equal(await page.getByRole('heading', { name: 'Notes search' }).count(), 1);
+    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Notes search');
     await page.getByText('First note', { exact: true }).waitFor();
     assert.equal(await message.inputValue(), 'Unsent notes draft');
     assert.equal(await page.getByText(folder, { exact: true }).count(), 0);
@@ -89,7 +89,7 @@ const { launch } = require('./launch.cjs');
     // An unreadable file starts a fresh workspace instead of failing to open.
     fs.writeFileSync(stateFile, '{"version":1,"conversations":"broken"');
     ({ app, page, message } = await open());
-    assert.equal(await page.getByRole('heading', { name: 'Live PM' }).count(), 1);
+    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Live PM');
     assert.equal(await page.getByText('First note').count(), 0);
     assert.equal(await page.evaluate(() => window.workspaceState.save([]).then(() => false, () => true)), true);
     await app.close();

@@ -1,4 +1,4 @@
-import { FileText, MessageSquare } from "lucide-react";
+import { FileText } from "lucide-react";
 import type { Conversation } from "./conversations";
 
 /** The list of projects, each with its briefs nested beneath it. */
@@ -10,14 +10,6 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief }: {
 }) {
   return (
     <aside className="navigation" aria-label="Navigation">
-      <div className="nav-section">
-        <div className="section-label">WORKSPACE</div>
-        <div className="nav-item active">
-          <MessageSquare size={16} aria-hidden="true" />
-          <span>Projects</span>
-          <span className="nav-count">{conversations.length}</span>
-        </div>
-      </div>
       <nav className="nav-section conversations" aria-label="Projects">
         <div className="section-label">RECENT</div>
         {conversations.map((conversation) => (

@@ -61,7 +61,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     await page.getByRole('button', { name: 'Notes search' }).click();
     assert.equal(await page.locator('.canvas').getByText('Revision 3', { exact: true }).count(), 0);
     await liveBriefs.getByRole('button', { name: 'Brief: Revision 2', exact: true }).click();
-    assert.equal(await page.getByRole('heading', { name: 'Live PM' }).count(), 1);
+    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Live PM');
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Revision 2' }).count(), 1);
     await page.getByRole('button', { name: 'Notes search' }).click();
     assert.equal(await page.getByRole('button', { name: 'Start fresh' }).count(), 0);

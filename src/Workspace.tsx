@@ -15,8 +15,11 @@ const initialWeights: Record<Panel, number> = {
 
 export function Workspace({
   panels,
+  titles,
 }: {
   panels: Record<Panel, React.ReactNode>;
+  /** What a panel's header shows when it is not the panel's own name. */
+  titles?: Partial<Record<Panel, string>>;
 }) {
   const [order, setOrder] = useState(initialOrder);
   const [weights, setWeights] = useState(initialWeights);
@@ -147,7 +150,7 @@ export function Workspace({
               aria-label={`${panel} panel`}
             >
               <div className="panel-controls">
-                <span>{panel}</span>
+                <span title={titles?.[panel]}>{titles?.[panel] ?? panel}</span>
                 <button
                   type="button"
                   aria-label={`Move ${panel} left`}
