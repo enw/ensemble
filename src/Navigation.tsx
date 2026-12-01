@@ -43,7 +43,7 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief }: {
                   type="button"
                   className="brief-choice"
                   aria-label={`Brief: ${brief.title}`}
-                  aria-pressed={conversation.id === activeId && conversation.selectedBriefId === brief.id}
+                  aria-pressed={conversation.id === activeId && conversation.selectedBriefId === brief.id && !conversation.openDocument}
                   onClick={() => onOpenBrief(conversation.id, brief.id)}
                 >
                   <FileText size={13} aria-hidden="true" />

@@ -280,7 +280,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
             onSelect={setActiveId}
             onOpenBrief={(projectId, briefId) => {
               setActiveId(projectId);
-              setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId } : c));
+              setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId, openDocument: undefined } : c));
             }}
           />
         ),
@@ -301,13 +301,15 @@ function App({ saved }: { saved: SavedWorkspace }) {
               invalidateProject("live");
               updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
-            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id }))}
+            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id, openDocument: undefined }))}
           />
         ),
         Workspace: (
           <Canvas
             key={`${activeId}:${active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
             brief={shownBrief}
+            openDocument={active.openDocument}
+            onOpenDocument={(openDocument) => updateActive((conversation) => ({ ...conversation, openDocument }))}
             folder={active.id === "live" ? active.project : undefined}
             engineer={engineerStates[engineerKey]}
             onEngineer={(state) => setEngineerStates((previous) => ({ ...previous, [engineerKey]: state }))}

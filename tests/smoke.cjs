@@ -67,6 +67,23 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
     assert.equal(await message.inputValue(), 'Unfinished draft');
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
+    // Workspace has a place for each project document beside the brief; they are empty for now.
+    const tabs = page.getByRole('tablist', { name: 'Project documents' });
+    assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['Brief', 'Data model', 'Design system', 'Architecture', 'Glossary']);
+    assert.equal(await tabs.getByRole('tab', { name: 'Brief', exact: true }).getAttribute('aria-selected'), 'true');
+    await tabs.getByRole('tab', { name: 'Data model' }).click();
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Data model' }).count(), 1);
+    assert.equal(await page.locator('.canvas').getByText('Nothing here yet.', { exact: true }).count(), 1);
+    assert.equal(await sortBrief.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 0);
+    assert.equal(await message.inputValue(), 'Unfinished draft');
+    // The choice belongs to the project, and opening a brief returns to it.
+    await page.getByRole('button', { name: 'Live PM' }).click();
+    assert.equal(await tabs.getByRole('tab', { name: 'Brief', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.getByRole('button', { name: 'Bookmark sorting' }).click();
+    assert.equal(await tabs.getByRole('tab', { name: 'Data model' }).getAttribute('aria-selected'), 'true');
+    await sortBrief.click();
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
     await page.getByRole('button', { name: 'Notes search' }).click();
     assert.equal(await page.locator('.canvas').getByText('Sort bookmarks', { exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();

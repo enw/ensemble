@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Layers2, PanelRight } from "lucide-react";
+import { projectDocuments, type ProjectDocument } from "./conversations";
 
 export type Brief = {
   id: string; title: string; outcome: string; scope: string; check: string;
@@ -18,7 +19,12 @@ function briefText(brief: Brief): string {
     : `Title: ${brief.title}\nOutcome: ${brief.outcome}\nScope: ${brief.scope}\nHow to check: ${brief.check}`;
 }
 
-export function Canvas({ brief, folder, engineer: state = {}, onEngineer }: { brief?: Brief; folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void }) {
+export function Canvas({ brief, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
+  brief?: Brief; folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void;
+  /** The project document shown instead of the brief, and how to switch between them. */
+  openDocument?: ProjectDocument["id"]; onOpenDocument?: (id?: ProjectDocument["id"]) => void;
+}) {
+  const shownDocument = projectDocuments.find((item) => item.id === openDocument);
   const targetPath = state.targetPath ?? folder?.targets[0] ?? "";
   // Results are reported even after this view is replaced, so a run finished elsewhere is there on return.
   const setState = (next: EngineerState) => onEngineer?.({ targetPath, ...next });
@@ -57,7 +63,16 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer }: { br
 
   return <aside className="canvas" aria-labelledby="canvas-title">
     <header className="canvas-header"><div><div className="eyebrow">DETAILS</div><h2 id="canvas-title">Workspace</h2></div><PanelRight size={17} aria-hidden="true" /></header>
-    {brief ? <div className="canvas-brief">
+    <div className="canvas-tabs" role="tablist" aria-label="Project documents">
+      <button type="button" role="tab" aria-selected={!shownDocument} onClick={() => onOpenDocument?.()}>Brief</button>
+      {projectDocuments.map((item) => <button type="button" role="tab" key={item.id} aria-selected={item.id === openDocument} onClick={() => onOpenDocument?.(item.id)}>{item.title}</button>)}
+    </div>
+    {shownDocument ? <div className="canvas-brief">
+      <div className="eyebrow">PROJECT DOCUMENT · NOT WRITTEN YET</div>
+      <h3>{shownDocument.title}</h3>
+      <p>{shownDocument.purpose}</p>
+      <p className="document-empty">Nothing here yet.</p>
+    </div> : brief ? <div className="canvas-brief">
       <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
       <h3>{brief.title}</h3>
       {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}

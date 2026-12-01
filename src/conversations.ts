@@ -17,7 +17,18 @@ export type Conversation = {
   error?: string;
   project?: Project;
   projectError?: string;
+  /** The project document shown in Workspace instead of the open brief. */
+  openDocument?: ProjectDocument["id"];
 };
+/** Standing documents every project has, alongside its briefs. Only their place in Workspace exists so far; they have no content. */
+export const projectDocuments = [
+  { id: "data-model", title: "Data model", purpose: "What this project stores, and how those things relate to each other." },
+  { id: "design-system", title: "Design system", purpose: "The colors, type, components and voice shared across this project." },
+  { id: "architecture", title: "Architecture", purpose: "The main parts of this project, how they connect, and the decisions behind them." },
+  { id: "glossary", title: "Glossary", purpose: "This project's own words and what they mean." },
+] as const;
+export type ProjectDocument = typeof projectDocuments[number];
+
 /** Everything that survives closing the app. Engineer results and apply receipts do not. */
 export type SavedWorkspace = { conversations: Conversation[]; activeId: string };
 
