@@ -88,7 +88,7 @@ const { execFileSync } = require('node:child_process');
       dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 1 }; };
       return root;
     });
-    assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, ['src/main.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/Navigation.tsx', 'src/style.css']);
+    assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, ['src/main.tsx', 'src/Chat.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/Navigation.tsx', 'src/style.css']);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change' })).error);
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath: '../package.json' })).error);

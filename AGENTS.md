@@ -39,8 +39,8 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
 | `electron/workspace-state.ts` | Reads and atomically writes the saved workspace file |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
-| `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Workspace.tsx` owns layout, `Markdown.tsx` renders message text |
-| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png` and `screenshot-dark.png` are the README's pictures of the app |
+| `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Chat.tsx` is a project's conversation, `Workspace.tsx` owns layout, `commands.tsx` is the command model with undo history and `CommandPalette.tsx` its ⌘K popup, `Markdown.tsx` renders message text |
+| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png`, `screenshot-dark.png` and `screenshot-commands.png` are the README's pictures of the app |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
 ## Invariants
@@ -67,6 +67,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 ## Conventions
 
 - TypeScript strict in both projects. Main process compiles as Node16 CommonJS; the renderer is bundled by Vite.
+- **Every action is a command.** A button, shortcut or palette entry runs a `Command` from `src/commands.tsx`; a component offers its commands with `useCommands` and its buttons call `run(id)`. Do not wire an `onClick` straight to a state change. A command whose effect can be taken back returns a `Reversal` (`undo` and `redo`), written as functional updates by id so it still works after other changes. Commands that reach outside the window (the PM, the Engineer, Apply, the clipboard) return nothing and are not undoable. Mark a command `hidden` when another component already lists the same action in the palette.
 - **Design system: Ledger.** `src/style.css` opens with the color, type and size tokens, each with a light and a dark value. Style with those tokens, never a literal color, and check both themes. Every button uses `.btn`, alone or with `primary`, `quiet`, `danger` or `icon`; do not add another button style. Labels and buttons are monospace; corners are 3 px.
 - Message text is rendered by `src/Markdown.tsx` as React elements. Never put model or user text into the page as HTML.
 - No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image.

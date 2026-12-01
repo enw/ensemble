@@ -99,6 +99,24 @@ Choosing a folder only validates that it is a directory. Its contents are not re
 
 Move a panel with the arrow buttons in its header. Resize by dragging a divider, or focus it and use the arrow keys. **Reset layout** restores the original arrangement and is disabled until something has changed. Rearranging panels never disturbs the conversation, draft or open brief. The layout itself is not saved between launches.
 
+### Commands, undo and redo
+
+Press **⌘K** (or the ⌘K button in the top bar) for the command palette. It lists everything the window can do right now: type to filter, use the arrow keys, Return to run, Escape to close. Commands that cannot run at the moment are shown greyed.
+
+![The command palette filtered to project commands](assets/screenshot-commands.png)
+
+Every button runs the same command the palette does, and commands that change the workspace can be undone with **⌘Z** and redone with **⇧⌘Z**, or with Undo and Redo in the palette.
+
+| Can be undone | Cannot be undone |
+|---|---|
+| Adding, renaming and deleting a project | Sending a message or retrying the PM |
+| Deleting a brief | An Engineer run |
+| Start fresh | **Apply change**, which has written a file |
+| Choosing, replacing and clearing a folder | Copying a brief to the clipboard |
+| Moving panels and Reset layout | |
+
+While the cursor is in a text field, ⌘Z undoes typing instead. Undo history lasts until the app closes. Dragging a divider and typing are not commands.
+
 ### Light and dark
 
 Ensemble follows your system's light or dark setting. The theme button in the top bar steps through **System**, **Light** and **Dark**, and your choice is saved with the workspace.
@@ -189,7 +207,7 @@ Open the brief, review it, and select **Implement this**.
 
 Ensemble can propose changes to its own interface. Launch it from its repository root and choose that same root as the folder. A **Target file** menu appears with the editable renderer files:
 
-`src/main.tsx` · `src/Canvas.tsx` · `src/Workspace.tsx` · `src/Navigation.tsx` · `src/style.css`
+`src/main.tsx` · `src/Chat.tsx` · `src/Canvas.tsx` · `src/Workspace.tsx` · `src/Navigation.tsx` · `src/style.css`
 
 The brief and the committed target file go to the local model. A disposable committed snapshot is then built and smoke tested in a browser, each in its own offline container.
 

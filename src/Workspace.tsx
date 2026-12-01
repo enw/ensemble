@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { useCommands, type Reversal } from "./commands";
 
 type Panel = "Navigation" | "Chat" | "Workspace";
 const initialOrder: Panel[] = ["Navigation", "Chat", "Workspace"];
@@ -28,15 +29,18 @@ export function Workspace({
   const [weights, setWeights] = useState(initialWeights);
   const workspace = useRef<HTMLDivElement>(null);
 
-  function move(panel: Panel, direction: number) {
-    setOrder((current) => {
-      const index = current.indexOf(panel);
-      const next = index + direction;
-      if (next < 0 || next >= current.length) return current;
-      const result = [...current];
-      [result[index], result[next]] = [result[next], result[index]];
-      return result;
-    });
+  /** A layout change that undo can take back. */
+  function arrange(nextOrder: Panel[], nextWeights: Record<Panel, number>): Reversal {
+    const before = { order, weights };
+    const set = (layout: typeof before) => { setOrder(layout.order); setWeights(layout.weights); };
+    set({ order: nextOrder, weights: nextWeights });
+    return { undo: () => set(before), redo: () => set({ order: nextOrder, weights: nextWeights }) };
+  }
+  function move(panel: Panel, direction: number): Reversal {
+    const result = [...order];
+    const index = result.indexOf(panel);
+    [result[index], result[index + direction]] = [result[index + direction], result[index]];
+    return arrange(result, weights);
   }
 
   function resize(left: Panel, right: Panel, delta: number) {
@@ -113,6 +117,15 @@ export function Workspace({
     )
     .join(" 8px ");
   const unchanged = order.every((panel, index) => panel === initialOrder[index]) && order.every((panel) => weights[panel] === initialWeights[panel]);
+  // Dragging a divider is direct manipulation, like typing, and is not a command.
+  const name = (panel: Panel) => panel === "Chat" ? "Project" : panel;
+  const { run } = useCommands("layout", [
+    { id: "layout.reset", group: "Layout", title: "Reset layout", disabled: unchanged, run: () => arrange(initialOrder, initialWeights) },
+    ...order.flatMap((panel, index) => [
+      { id: `layout.left:${panel}`, group: "Layout", title: `Move ${name(panel)} left`, disabled: index === 0, run: () => move(panel, -1) },
+      { id: `layout.right:${panel}`, group: "Layout", title: `Move ${name(panel)} right`, disabled: index === order.length - 1, run: () => move(panel, 1) },
+    ]),
+  ]);
   return (
     <div className="workspace-shell">
       <div className="layout-toolbar" aria-label="Layout controls">
@@ -133,10 +146,7 @@ export function Workspace({
           type="button"
           className="btn quiet"
           disabled={unchanged}
-          onClick={() => {
-            setOrder(initialOrder);
-            setWeights(initialWeights);
-          }}
+          onClick={() => run("layout.reset")}
         >
           Reset layout
         </button>
@@ -161,7 +171,7 @@ export function Workspace({
                   className="btn icon quiet"
                   aria-label={`Move ${panel} left`}
                   disabled={index === 0}
-                  onClick={() => move(panel, -1)}
+                  onClick={() => run(`layout.left:${panel}`)}
                 >
                   ←
                 </button>
@@ -170,7 +180,7 @@ export function Workspace({
                   className="btn icon quiet"
                   aria-label={`Move ${panel} right`}
                   disabled={index === order.length - 1}
-                  onClick={() => move(panel, 1)}
+                  onClick={() => run(`layout.right:${panel}`)}
                 >
                   →
                 </button>

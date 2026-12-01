@@ -1,17 +1,15 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  ArrowUp,
   Monitor,
   Moon,
-  Sparkles,
   Sun,
-  X,
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { Navigation } from "./Navigation";
-import { Markdown } from "./Markdown";
+import { Chat } from "./Chat";
+import { CommandProvider, useCommands, type Reversal } from "./commands";
 import { newProject, pmFailure, restore, snapshot, withQueued, type Conversation, type Message, type SavedWorkspace, type Theme } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
@@ -37,155 +35,6 @@ const themes: Record<Theme | "system", { name: string; icon: React.ReactNode; ne
 const scriptedReply =
   "Here is a sample scope brief to explore in Workspace. It is scripted, not based on your request.";
 
-function Chat({
-  conversation,
-  onDraftChange,
-  onSend,
-  onOpenBrief,
-  onRetry,
-  onStartFresh,
-  onChooseFolder,
-  onClearFolder,
-  onUnqueue,
-  pmBusy,
-}: {
-  conversation: Conversation;
-  onDraftChange: (draft: string) => void;
-  onSend: () => void;
-  onOpenBrief: (id: string) => void;
-  onRetry: () => void;
-  onStartFresh: () => void;
-  onChooseFolder: () => void;
-  onClearFolder: () => void;
-  onUnqueue: (index: number) => void;
-  /** The local PM answers one request at a time, across every project. */
-  pmBusy: boolean;
-}) {
-  const timeline = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (timeline.current)
-      timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [conversation.id, conversation.messages.length, conversation.queued?.length]);
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onSend();
-  }
-  /** Return alone sends; Return with any modifier keeps the textarea's own behavior. */
-  function sendOnReturn(event: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    onSend();
-  }
-  return (
-    <main className="chat" aria-label={`Project ${conversation.title}`}>
-      <div className="project-bar" role="group" aria-label="Folder">
-        <button
-          type="button"
-          className="btn icon folder-button"
-          aria-label={conversation.project ? "Replace folder" : "Choose folder"}
-          title={conversation.project ? "Replace this project's folder" : "Choose a folder for this project, or drop one anywhere"}
-          onClick={onChooseFolder}
-        >
-          <span aria-hidden="true">{conversation.project ? "📂" : "📁"}</span>
-        </button>
-        <div className={conversation.project ? "folder-name" : "folder-name empty"}>
-          <strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
-          {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
-        </div>
-        {conversation.project && <button type="button" className="btn icon folder-clear" aria-label="Clear folder" title="Clear folder" onClick={onClearFolder}><X size={13} aria-hidden="true" /></button>}
-        <span className="status">
-          <span /> {conversation.sample ? "Scripted sample" : "Local Ollama · qwen3.5:4b"}
-        </span>
-        {!conversation.sample && <button type="button" className="btn quiet" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
-        {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
-      </div>
-      <div className="chat-body">
-        <div
-          ref={timeline}
-          className="timeline"
-          aria-live="polite"
-          aria-label="Conversation messages"
-        >
-          <div className="welcome">
-            <div className="welcome-icon">
-              <Sparkles size={20} />
-            </div>
-            <div className="welcome-kicker">YOUR THINKING PARTNER</div>
-            <h2>Let’s make the idea clear.</h2>
-            <p>
-              Bring the rough idea. Together, we’ll shape a clear scope before
-              any work begins.
-            </p>
-          </div>
-          {conversation.messages.map((message) => (
-            <article className="message" key={message.id}>
-              <div className={`message-avatar ${message.role}`}>
-                {message.role === "you" ? "Y" : "PM"}
-              </div>
-              <div className="message-content">
-                <div className="message-heading">
-                  <strong>{message.role === "you" ? "You" : "PM"}</strong>
-                  {message.role === "pm" && <span>{conversation.sample ? "Scripted reply" : "Local model"}</span>}
-                </div>
-                <Markdown text={message.text} />
-                {conversation.briefs.some((brief) => brief.id === message.briefId) && (
-                  <button
-                    className="btn open-brief"
-                    type="button"
-                    onClick={() => onOpenBrief(message.briefId!)}
-                  >
-                    Open brief
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-          {conversation.busy && <p role="status">Local PM is thinking…</p>}
-          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" className="btn" disabled={pmBusy} onClick={onRetry}>Retry</button></div>}
-          {conversation.queued && conversation.queued.length > 0 && <ul className="queued" aria-label="Queued messages">
-            {conversation.queued.map((text, index) => <li key={index}>
-              <div>
-                <small>{conversation.busy ? "Queued · steers the PM after its current reply" : "Queued · sent when the PM is free"}</small>
-                <Markdown text={text} />
-              </div>
-              <button type="button" className="btn icon quiet" aria-label="Remove queued message" title="Remove queued message" onClick={() => onUnqueue(index)}><X size={13} aria-hidden="true" /></button>
-            </li>)}
-          </ul>}
-        </div>
-        <div className="composer-wrap">
-          <form className="composer" onSubmit={submit}>
-            <label htmlFor="message">Your message</label>
-            <textarea
-              id="message"
-              rows={3}
-              maxLength={4000}
-              placeholder="Describe what you’d like to work on…"
-              value={conversation.draft}
-              onChange={(event) => onDraftChange(event.target.value)}
-              onKeyDown={sendOnReturn}
-            />
-            <div className="composer-bottom">
-              <span>{conversation.sample || !pmBusy ? "Start with an idea, big or small" : conversation.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
-              <button
-                type="submit"
-                className="btn primary icon"
-                disabled={!conversation.draft.trim() || !!conversation.error}
-                aria-label="Send message"
-              >
-                <ArrowUp size={18} />
-              </button>
-            </div>
-          </form>
-          <p className="composer-note">
-            A quiet place to think things through.
-          </p>
-        </div>
-      </div>
-    </main>
-  );
-}
-
 function App({ saved }: { saved: SavedWorkspace }) {
   const [conversations, setConversations] = useState(saved.conversations);
   const [activeId, setActiveId] = useState(saved.activeId);
@@ -203,9 +52,10 @@ function App({ saved }: { saved: SavedWorkspace }) {
     const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId, theme })).catch(() => {}), 250);
     return () => clearTimeout(timer);
   }, [conversations, activeId, theme]);
-  const active = conversations.find(
-    (conversation) => conversation.id === activeId,
-  )!;
+  const active = conversations.find((conversation) => conversation.id === activeId) ?? conversations[0];
+  // What undo and late-arriving results read, so they act on the workspace as it is then, not as it was.
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
 
   function updateActive(update: (conversation: Conversation) => Conversation) {
     setConversations((previous) =>
@@ -220,6 +70,8 @@ function App({ saved }: { saved: SavedWorkspace }) {
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const [dragging, setDragging] = useState(false);
+  // Filled in below once the commands exist; the drop listener reads it when a folder is dropped.
+  const commands = useRef<ReturnType<typeof useCommands>>(null!);
   const [epochs, setEpochs] = useState<Record<string, number>>({});
   const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState>>({});
 
@@ -229,12 +81,20 @@ function App({ saved }: { saved: SavedWorkspace }) {
     return projectOperations.current[id];
   }
 
-  async function selectProject(id: string, file?: File) {
+  /** Undoing a folder change puts the previous folder back; the main process has already approved both. */
+  function folderReversal(id: string, before: Project | undefined, after: Project | undefined): Reversal {
+    const set = (project: Project | undefined) => { invalidateProject(id); updateProject(id, (c) => ({ ...c, project, projectError: undefined })); };
+    return { undo: () => set(before), redo: () => set(after) };
+  }
+
+  async function selectProject(id: string, file?: File): Promise<Reversal | void> {
     const operation = invalidateProject(id);
+    const before = conversationsRef.current.find((c) => c.id === id)?.project;
     try {
       const project = file ? await window.projectFolder.drop(file) : await window.projectFolder.choose();
       if (projectOperations.current[id] !== operation) return;
       setConversations((previous) => previous.map((c) => c.id === id ? { ...c, ...(project ? { project } : {}), projectError: undefined } : c));
+      if (project) return folderReversal(id, before, project);
     } catch {
       if (projectOperations.current[id] !== operation) return;
       setConversations((previous) => previous.map((c) => c.id === id ? { ...c, projectError: "Please choose one existing folder, not a file." } : c));
@@ -255,7 +115,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
       if (!files || files.length !== 1) {
         invalidateProject(id);
         setConversations((previous) => previous.map((c) => c.id === id ? { ...c, projectError: "Drop exactly one folder." } : c));
-      } else void selectProject(id, files[0]);
+      } else commands.current.execute({ id: "folder.drop", group: "Folder", title: "Choose folder", run: () => selectProject(id, files[0]) });
     };
     const cancel = () => { depth = 0; setDragging(false); };
     window.addEventListener("dragenter", enter); window.addEventListener("dragover", over);
@@ -314,11 +174,91 @@ function App({ saved }: { saved: SavedWorkspace }) {
     void requestLive(next.id, messages, next.briefs);
   }, [conversations]);
 
-  function deleteBrief(projectId: string, briefId: string) {
-    const brief = conversations.find((c) => c.id === projectId)?.briefs.find((b) => b.id === briefId);
-    if (!brief?.live || !window.confirm(`Delete the brief “${brief.title}”? The conversation that led to it is kept.`)) return;
-    updateProject(projectId, (c) => ({ ...c, briefs: c.briefs.filter((b) => b.id !== briefId), selectedBriefId: c.selectedBriefId === briefId ? null : c.selectedBriefId }));
+  function deleteBrief(projectId: string, briefId: string): Reversal | void {
+    const project = conversations.find((c) => c.id === projectId);
+    const index = project?.briefs.findIndex((b) => b.id === briefId) ?? -1;
+    const brief = project?.briefs[index];
+    if (!project || !brief?.live || !window.confirm(`Delete the brief “${brief.title}”? The conversation that led to it is kept.`)) return;
+    const wasOpen = project.selectedBriefId === briefId;
+    const remove = () => updateProject(projectId, (c) => ({ ...c, briefs: c.briefs.filter((b) => b.id !== briefId), selectedBriefId: c.selectedBriefId === briefId ? null : c.selectedBriefId }));
+    remove();
+    return {
+      redo: remove,
+      undo: () => updateProject(projectId, (c) => c.briefs.some((b) => b.id === briefId) ? c : { ...c, briefs: [...c.briefs.slice(0, index), brief, ...c.briefs.slice(index)], selectedBriefId: wasOpen ? briefId : c.selectedBriefId }),
+    };
   }
+
+  function addProject(): { id: string; reversal: Reversal } {
+    let project = newProject();
+    const previous = activeId;
+    const add = () => { setConversations((all) => [...all, project]); setActiveId(project.id); };
+    add();
+    return { id: project.id, reversal: {
+      redo: add,
+      undo: () => {
+        // Keep what the project has become, so redo brings back that and not the empty one.
+        const now = conversationsRef.current.find((c) => c.id === project.id);
+        if (!now || now.busy || conversationsRef.current.length < 2) return;
+        project = now;
+        setConversations((all) => all.filter((c) => c.id !== project.id));
+        setActiveId((current) => current === project.id ? previous : current);
+      },
+    } };
+  }
+
+  function renameProject(id: string, title: string): Reversal | void {
+    const before = conversations.find((c) => c.id === id)?.title;
+    if (before === undefined || before === title) return;
+    const set = (value: string) => updateProject(id, (c) => ({ ...c, title: value }));
+    set(title);
+    return { undo: () => set(before), redo: () => set(title) };
+  }
+
+  function deleteProject(id: string): Reversal | void {
+    const index = conversations.findIndex((c) => c.id === id);
+    const project = conversations[index];
+    if (!project || project.busy || conversations.length < 2) return;
+    if (!window.confirm(`Delete “${project.title}”? Its conversation and briefs will be removed. Files in its folder are not touched.`)) return;
+    const neighbour = (conversations[index + 1] ?? conversations[index - 1]).id;
+    const wasOpen = id === activeId;
+    const remove = () => {
+      if (conversationsRef.current.length < 2) return;
+      invalidateProject(id);
+      setActiveId((current) => current === id ? neighbour : current);
+      setConversations((all) => all.filter((c) => c.id !== id));
+    };
+    remove();
+    return {
+      redo: remove,
+      undo: () => {
+        setConversations((all) => all.some((c) => c.id === id) ? all : [...all.slice(0, index), project, ...all.slice(index)]);
+        if (wasOpen) setActiveId(id);
+      },
+    };
+  }
+
+  function clearFolder(): Reversal {
+    const { id, project } = active;
+    invalidateProject(id);
+    updateProject(id, (c) => ({ ...c, project: undefined, projectError: undefined }));
+    return folderReversal(id, project, undefined);
+  }
+
+  function startFresh(): Reversal | void {
+    if (active.busy) return;
+    if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
+        !window.confirm("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
+    const { id, messages, briefs, queued, draft, selectedBriefId, error, project } = active;
+    const set = (values: Partial<Conversation>) => { invalidateProject(id); updateProject(id, (c) => ({ ...c, ...values, projectError: undefined })); };
+    const clear = () => set({ messages: [], briefs: [], queued: undefined, draft: "", selectedBriefId: null, error: undefined, project: undefined });
+    clear();
+    return { redo: clear, undo: () => set({ messages, briefs, queued, draft, selectedBriefId, error, project }) };
+  }
+
+  const shown = theme ?? "system";
+  commands.current = useCommands("app", (["system", "light", "dark"] as const).map((name) => ({
+    id: `theme.${name}`, group: "Theme", title: `Use the ${themes[name].name.toLowerCase()} theme`, disabled: name === shown, run: () => setTheme(name === "system" ? undefined : name),
+  })));
 
   const shownBrief = active.briefs.find((brief) => brief.id === active.selectedBriefId);
   const canvasEpoch = epochs[active.id] ?? 0;
@@ -330,9 +270,12 @@ function App({ saved }: { saved: SavedWorkspace }) {
     {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
     <Workspace
       actions={
-        <button type="button" className="btn quiet" aria-label={`Theme: ${themes[theme ?? "system"].name}`} title={`Theme: ${themes[theme ?? "system"].name}. Select for ${themes[themes[theme ?? "system"].next ?? "system"].name}.`} onClick={() => setTheme(themes[theme ?? "system"].next)}>
-          {themes[theme ?? "system"].icon} {themes[theme ?? "system"].name}
-        </button>
+        <>
+          <button type="button" className="btn quiet" aria-label="Commands" title="Commands (⌘K)" onClick={commands.current.openPalette}>⌘K</button>
+          <button type="button" className="btn quiet" aria-label={`Theme: ${themes[shown].name}`} title={`Theme: ${themes[shown].name}. Select for ${themes[themes[shown].next ?? "system"].name}.`} onClick={() => commands.current.run(`theme.${themes[shown].next ?? "system"}`)}>
+            {themes[shown].icon} {themes[shown].name}
+          </button>
+        </>
       }
       titles={{ Chat: `Project - ${active.title}` }}
       panels={{
@@ -341,23 +284,10 @@ function App({ saved }: { saved: SavedWorkspace }) {
             conversations={conversations}
             activeId={activeId}
             onSelect={setActiveId}
-            onAdd={() => {
-              const project = newProject();
-              setConversations((previous) => [...previous, project]);
-              setActiveId(project.id);
-              return project.id;
-            }}
+            onAdd={addProject}
             onDeleteBrief={deleteBrief}
-            onRename={(id, title) => updateProject(id, (c) => ({ ...c, title }))}
-            onDelete={(id) => {
-              const index = conversations.findIndex((c) => c.id === id);
-              const project = conversations[index];
-              if (!project || project.busy || conversations.length < 2) return;
-              if (!window.confirm(`Delete “${project.title}”? Its conversation and briefs will be removed. Files in its folder are not touched.`)) return;
-              invalidateProject(id);
-              if (id === activeId) setActiveId((conversations[index + 1] ?? conversations[index - 1]).id);
-              setConversations((previous) => previous.filter((c) => c.id !== id));
-            }}
+            onRename={renameProject}
+            onDelete={deleteProject}
             onOpenBrief={(projectId, briefId) => {
               setActiveId(projectId);
               setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId, openDocument: undefined } : c));
@@ -374,15 +304,9 @@ function App({ saved }: { saved: SavedWorkspace }) {
             onRetry={() => void requestLive(active.id, active.messages, active.briefs)}
             pmBusy={conversations.some((c) => c.busy)}
             onUnqueue={(index) => updateActive((c) => ({ ...c, queued: c.queued?.filter((_, i) => i !== index) }))}
-            onChooseFolder={() => void selectProject(active.id)}
-            onClearFolder={() => { invalidateProject(active.id); updateActive((c) => ({ ...c, project: undefined, projectError: undefined })); }}
-            onStartFresh={() => {
-              if (active.busy) return;
-              if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
-                  !window.confirm("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
-              invalidateProject(active.id);
-              updateActive((c) => ({ ...c, messages: [], briefs: [], queued: undefined, draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
-            }}
+            onChooseFolder={() => selectProject(active.id)}
+            onClearFolder={clearFolder}
+            onStartFresh={startFresh}
             onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id, openDocument: undefined }))}
           />
         ),
@@ -410,7 +334,9 @@ function App({ saved }: { saved: SavedWorkspace }) {
 void (window.workspaceState?.load() ?? Promise.resolve(null)).catch(() => null).then((value) => {
   createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <App saved={restore(value)} />
+      <CommandProvider>
+        <App saved={restore(value)} />
+      </CommandProvider>
     </React.StrictMode>,
   );
 });
