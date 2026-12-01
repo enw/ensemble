@@ -19,10 +19,12 @@ function briefText(brief: Brief): string {
     : `Title: ${brief.title}\nOutcome: ${brief.outcome}\nScope: ${brief.scope}\nHow to check: ${brief.check}`;
 }
 
-export function Canvas({ brief, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
-  brief?: Brief; folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void;
+export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, folder, engineer: state = {}, onEngineer, openDocument, onOpenDocument }: {
+  /** The open brief, the project's briefs it was opened from, and how to move between the two. */
+  brief?: Brief; briefs?: Brief[]; onOpenBrief?: (id: string) => void; onShowBriefs?: () => void;
+  folder?: Project; engineer?: EngineerState; onEngineer?: (state: EngineerState) => void;
   /** The project document shown instead of the brief, and how to switch between them. */
-  openDocument?: ProjectDocument["id"]; onOpenDocument?: (id?: ProjectDocument["id"]) => void;
+  openDocument?: ProjectDocument["id"]; onOpenDocument?: (id: ProjectDocument["id"]) => void;
 }) {
   const shownDocument = projectDocuments.find((item) => item.id === openDocument);
   const targetPath = state.targetPath ?? folder?.targets[0] ?? "";
@@ -64,7 +66,7 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer, openDo
   return <aside className="canvas" aria-labelledby="canvas-title">
     <header className="canvas-header"><div><div className="eyebrow">DETAILS</div><h2 id="canvas-title">Workspace</h2></div><PanelRight size={17} aria-hidden="true" /></header>
     <div className="canvas-tabs" role="tablist" aria-label="Project documents">
-      <button type="button" role="tab" aria-selected={!shownDocument} onClick={() => onOpenDocument?.()}>Brief</button>
+      <button type="button" role="tab" aria-selected={!shownDocument} onClick={onShowBriefs}>Briefs</button>
       {projectDocuments.map((item) => <button type="button" role="tab" key={item.id} aria-selected={item.id === openDocument} onClick={() => onOpenDocument?.(item.id)}>{item.title}</button>)}
     </div>
     {shownDocument ? <div className="canvas-brief">
@@ -73,6 +75,7 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer, openDo
       <p>{shownDocument.purpose}</p>
       <p className="document-empty">Nothing here yet.</p>
     </div> : brief ? <div className="canvas-brief">
+      <button type="button" className="all-briefs" onClick={onShowBriefs}>← All briefs</button>
       <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
       <h3>{brief.title}</h3>
       {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
@@ -97,7 +100,12 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer, openDo
           <h4>Proposed replacement: {targetPath}</h4><pre className="replacement">{state.result.replacement}</pre>
         </>}
       </section>}
-    </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>Open a brief from a project to see it here.</p><span>NOTHING HERE YET</span></div>}
+    </div> : briefs.length > 0 ? <div className="canvas-brief">
+      <div className="eyebrow">BRIEFS</div>
+      <ul className="brief-list" aria-label="Briefs">
+        {briefs.map((item) => <li key={item.id}><button type="button" onClick={() => onOpenBrief?.(item.id)}><strong>{item.title}</strong><small>{item.live ? "Draft scope brief" : "Sample scope brief"}</small></button></li>)}
+      </ul>
+    </div> : <div className="canvas-empty"><div className="canvas-icon"><Layers2 size={21} /></div><h3>Space for the details</h3><p>This project's briefs will be listed here.</p><span>NOTHING HERE YET</span></div>}
     <div className="canvas-footer">A little room to think.</div>
   </aside>;
 }

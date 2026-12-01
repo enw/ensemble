@@ -37,8 +37,16 @@ const path = require('node:path');
     assert.equal(await message.inputValue(), 'Live draft');
     assert.equal(await page.getByText('Space for the details').count(), 1);
     assert.equal(await searchBrief.getAttribute('aria-pressed'), 'false');
+    // The Briefs tab lists the project's briefs; one opens from the list and the list is a click back.
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
-    assert.equal(await page.getByText('Space for the details').count(), 1);
+    assert.equal(await page.getByText('Space for the details').count(), 0);
+    const briefList = page.locator('.canvas').getByRole('list', { name: 'Briefs' });
+    assert.deepEqual(await briefList.getByRole('button').locator('strong').allTextContents(), ['Sort bookmarks']);
+    await briefList.getByRole('button', { name: /Sort bookmarks/ }).click();
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
+    await page.getByRole('button', { name: '← All briefs' }).click();
+    assert.equal(await briefList.count(), 1);
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 0);
     // Return alone sends and empties the composer; Shift+Return and Command+Return do not send.
     await message.fill('Example');
     await message.press('Shift+Enter');
@@ -69,8 +77,8 @@ const path = require('node:path');
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
     // Workspace has a place for each project document beside the brief; they are empty for now.
     const tabs = page.getByRole('tablist', { name: 'Project documents' });
-    assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['Brief', 'Data model', 'Design system', 'Architecture', 'Glossary']);
-    assert.equal(await tabs.getByRole('tab', { name: 'Brief', exact: true }).getAttribute('aria-selected'), 'true');
+    assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['Briefs', 'Data model', 'Design system', 'Architecture', 'Glossary']);
+    assert.equal(await tabs.getByRole('tab', { name: 'Briefs', exact: true }).getAttribute('aria-selected'), 'true');
     await tabs.getByRole('tab', { name: 'Data model' }).click();
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Data model' }).count(), 1);
     assert.equal(await page.locator('.canvas').getByText('Nothing here yet.', { exact: true }).count(), 1);
@@ -79,9 +87,11 @@ const path = require('node:path');
     assert.equal(await message.inputValue(), 'Unfinished draft');
     // The choice belongs to the project, and opening a brief returns to it.
     await page.getByRole('button', { name: 'Live PM' }).click();
-    assert.equal(await tabs.getByRole('tab', { name: 'Brief', exact: true }).getAttribute('aria-selected'), 'true');
+    assert.equal(await tabs.getByRole('tab', { name: 'Briefs', exact: true }).getAttribute('aria-selected'), 'true');
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
     assert.equal(await tabs.getByRole('tab', { name: 'Data model' }).getAttribute('aria-selected'), 'true');
+    await tabs.getByRole('tab', { name: 'Briefs', exact: true }).click();
+    assert.equal(await briefList.count(), 1);
     await sortBrief.click();
     assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
     await page.getByRole('button', { name: 'Notes search' }).click();

@@ -308,6 +308,9 @@ function App({ saved }: { saved: SavedWorkspace }) {
           <Canvas
             key={`${activeId}:${active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
             brief={shownBrief}
+            briefs={active.briefs}
+            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id }))}
+            onShowBriefs={() => updateActive((conversation) => ({ ...conversation, selectedBriefId: null, openDocument: undefined }))}
             openDocument={active.openDocument}
             onOpenDocument={(openDocument) => updateActive((conversation) => ({ ...conversation, openDocument }))}
             folder={active.id === "live" ? active.project : undefined}
