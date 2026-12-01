@@ -2,14 +2,17 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
+  Monitor,
+  Moon,
   Sparkles,
+  Sun,
   X,
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
 import { Navigation } from "./Navigation";
 import { Markdown } from "./Markdown";
-import { newProject, pmFailure, restore, snapshot, withQueued, type Conversation, type Message, type SavedWorkspace } from "./conversations";
+import { newProject, pmFailure, restore, snapshot, withQueued, type Conversation, type Message, type SavedWorkspace, type Theme } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
@@ -23,6 +26,13 @@ declare global {
     workspaceState?: { load: () => Promise<unknown>; save: (state: object) => Promise<void> };
   }
 }
+
+/** The theme button steps through these in order: follow the system, then light, then dark. */
+const themes: Record<Theme | "system", { name: string; icon: React.ReactNode; next: Theme | undefined }> = {
+  system: { name: "System", icon: <Monitor size={13} aria-hidden="true" />, next: "light" },
+  light: { name: "Light", icon: <Sun size={13} aria-hidden="true" />, next: "dark" },
+  dark: { name: "Dark", icon: <Moon size={13} aria-hidden="true" />, next: undefined },
+};
 
 const scriptedReply =
   "Here is a sample scope brief to explore in Workspace. It is scripted, not based on your request.";
@@ -72,7 +82,7 @@ function Chat({
       <div className="project-bar" role="group" aria-label="Folder">
         <button
           type="button"
-          className="folder-button"
+          className="btn icon folder-button"
           aria-label={conversation.project ? "Replace folder" : "Choose folder"}
           title={conversation.project ? "Replace this project's folder" : "Choose a folder for this project, or drop one anywhere"}
           onClick={onChooseFolder}
@@ -83,11 +93,11 @@ function Chat({
           <strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
           {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
         </div>
-        {conversation.project && <button type="button" className="folder-clear" aria-label="Clear folder" title="Clear folder" onClick={onClearFolder}><X size={13} aria-hidden="true" /></button>}
+        {conversation.project && <button type="button" className="btn icon folder-clear" aria-label="Clear folder" title="Clear folder" onClick={onClearFolder}><X size={13} aria-hidden="true" /></button>}
         <span className="status">
           <span /> {conversation.sample ? "Scripted sample" : "Local Ollama · qwen3.5:4b"}
         </span>
-        {!conversation.sample && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
+        {!conversation.sample && <button type="button" className="btn quiet" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
         {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
       </div>
       <div className="chat-body">
@@ -111,7 +121,7 @@ function Chat({
           {conversation.messages.map((message) => (
             <article className="message" key={message.id}>
               <div className={`message-avatar ${message.role}`}>
-                {message.role === "you" ? "Y" : <Sparkles size={15} />}
+                {message.role === "you" ? "Y" : "PM"}
               </div>
               <div className="message-content">
                 <div className="message-heading">
@@ -121,7 +131,7 @@ function Chat({
                 <Markdown text={message.text} />
                 {conversation.briefs.some((brief) => brief.id === message.briefId) && (
                   <button
-                    className="open-brief"
+                    className="btn open-brief"
                     type="button"
                     onClick={() => onOpenBrief(message.briefId!)}
                   >
@@ -132,14 +142,14 @@ function Chat({
             </article>
           ))}
           {conversation.busy && <p role="status">Local PM is thinking…</p>}
-          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" disabled={pmBusy} onClick={onRetry}>Retry</button></div>}
+          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" className="btn" disabled={pmBusy} onClick={onRetry}>Retry</button></div>}
           {conversation.queued && conversation.queued.length > 0 && <ul className="queued" aria-label="Queued messages">
             {conversation.queued.map((text, index) => <li key={index}>
               <div>
                 <small>{conversation.busy ? "Queued · steers the PM after its current reply" : "Queued · sent when the PM is free"}</small>
                 <Markdown text={text} />
               </div>
-              <button type="button" aria-label="Remove queued message" title="Remove queued message" onClick={() => onUnqueue(index)}><X size={13} aria-hidden="true" /></button>
+              <button type="button" className="btn icon quiet" aria-label="Remove queued message" title="Remove queued message" onClick={() => onUnqueue(index)}><X size={13} aria-hidden="true" /></button>
             </li>)}
           </ul>}
         </div>
@@ -159,6 +169,7 @@ function Chat({
               <span>{conversation.sample || !pmBusy ? "Start with an idea, big or small" : conversation.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
               <button
                 type="submit"
+                className="btn primary icon"
                 disabled={!conversation.draft.trim() || !!conversation.error}
                 aria-label="Send message"
               >
@@ -178,11 +189,20 @@ function Chat({
 function App({ saved }: { saved: SavedWorkspace }) {
   const [conversations, setConversations] = useState(saved.conversations);
   const [activeId, setActiveId] = useState(saved.activeId);
+  const [theme, setTheme] = useState(saved.theme);
+  // Light or dark as chosen; with nothing chosen, whatever the system is set to, including when that changes.
+  useEffect(() => {
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => { document.documentElement.dataset.theme = theme ?? (system.matches ? "dark" : "light"); };
+    apply();
+    system.addEventListener("change", apply);
+    return () => system.removeEventListener("change", apply);
+  }, [theme]);
   // Save shortly after any change so the workspace is there after a restart.
   useEffect(() => {
-    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId })).catch(() => {}), 250);
+    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId, theme })).catch(() => {}), 250);
     return () => clearTimeout(timer);
-  }, [conversations, activeId]);
+  }, [conversations, activeId, theme]);
   const active = conversations.find(
     (conversation) => conversation.id === activeId,
   )!;
@@ -309,6 +329,11 @@ function App({ saved }: { saved: SavedWorkspace }) {
     <>
     {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
     <Workspace
+      actions={
+        <button type="button" className="btn quiet" aria-label={`Theme: ${themes[theme ?? "system"].name}`} title={`Theme: ${themes[theme ?? "system"].name}. Select for ${themes[themes[theme ?? "system"].next ?? "system"].name}.`} onClick={() => setTheme(themes[theme ?? "system"].next)}>
+          {themes[theme ?? "system"].icon} {themes[theme ?? "system"].name}
+        </button>
+      }
       titles={{ Chat: `Project - ${active.title}` }}
       panels={{
         Navigation: (

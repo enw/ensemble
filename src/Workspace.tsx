@@ -16,10 +16,13 @@ const initialWeights: Record<Panel, number> = {
 export function Workspace({
   panels,
   titles,
+  actions,
 }: {
   panels: Record<Panel, React.ReactNode>;
   /** What a panel's header shows when it is not the panel's own name. */
   titles?: Partial<Record<Panel, string>>;
+  /** Extra controls for the top bar, shown before Reset layout. */
+  actions?: React.ReactNode;
 }) {
   const [order, setOrder] = useState(initialOrder);
   const [weights, setWeights] = useState(initialWeights);
@@ -125,8 +128,10 @@ export function Workspace({
           </svg>
           ensemble
         </span>
+        {actions}
         <button
           type="button"
+          className="btn quiet"
           disabled={unchanged}
           onClick={() => {
             setOrder(initialOrder);
@@ -153,6 +158,7 @@ export function Workspace({
                 <span title={titles?.[panel]}>{titles?.[panel] ?? panel}</span>
                 <button
                   type="button"
+                  className="btn icon quiet"
                   aria-label={`Move ${panel} left`}
                   disabled={index === 0}
                   onClick={() => move(panel, -1)}
@@ -161,6 +167,7 @@ export function Workspace({
                 </button>
                 <button
                   type="button"
+                  className="btn icon quiet"
                   aria-label={`Move ${panel} right`}
                   disabled={index === order.length - 1}
                   onClick={() => move(panel, 1)}

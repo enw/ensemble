@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Layers2, PanelRight } from "lucide-react";
+import { Layers2 } from "lucide-react";
 import { projectDocuments, type ProjectDocument } from "./conversations";
 
 export type Brief = {
@@ -64,7 +64,7 @@ export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDelete
   }
 
   return <aside className="canvas" aria-labelledby="canvas-title">
-    <header className="canvas-header"><div><div className="eyebrow">DETAILS</div><h2 id="canvas-title">Workspace</h2></div><PanelRight size={17} aria-hidden="true" /></header>
+    <h2 id="canvas-title" className="sr-only">Workspace</h2>
     <div className="canvas-tabs" role="tablist" aria-label="Project documents">
       <button type="button" role="tab" aria-selected={!shownDocument} onClick={onShowBriefs}>Briefs</button>
       {projectDocuments.map((item) => <button type="button" role="tab" key={item.id} aria-selected={item.id === openDocument} onClick={() => onOpenDocument?.(item.id)}>{item.title}</button>)}
@@ -75,25 +75,25 @@ export function Canvas({ brief, briefs = [], onOpenBrief, onShowBriefs, onDelete
       <p>{shownDocument.purpose}</p>
       <p className="document-empty">Nothing here yet.</p>
     </div> : brief ? <div className="canvas-brief">
-      <button type="button" className="all-briefs" onClick={onShowBriefs}>← All briefs</button>
+      <button type="button" className="btn quiet all-briefs" onClick={onShowBriefs}>← All briefs</button>
       <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
       <h3>{brief.title}</h3>
       {!brief.live && <><h4>Outcome</h4><p>{brief.outcome}</p></>}
       <h4>{brief.live ? "Changes" : "Scope"}</h4><p>{brief.scope}</p>
       {brief.live && <><h4>Stays the same</h4><p>{brief.staysSame}</p></>}
       <h4>How to check</h4><p>{brief.check}</p>
-      <p className="copy-brief"><button type="button" onClick={() => void copy()}>Copy brief</button> {brief.live && onDeleteBrief && <button type="button" className="delete-brief" onClick={() => onDeleteBrief(brief.id)}>Delete brief</button>} <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
+      <p className="copy-brief"><button type="button" className="btn" onClick={() => void copy()}>Copy brief</button> {brief.live && onDeleteBrief && <button type="button" className="btn danger" onClick={() => onDeleteBrief(brief.id)}>Delete brief</button>} <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
       {brief.live && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose a folder to implement this.</p>}
         {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => onEngineer?.({ targetPath: event.target.value })}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
-        <button type="button" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
+        <button type="button" className="btn primary" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
         {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>
           <p role="status">{state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
           <p>Base commit: {state.result.commit}. {state.applied ? `Change applied to ${targetPath}; nothing was staged or committed. Restart the app to see changes.` : "Original project files were not modified."}</p>
-          {state.result.applyToken && !state.applied && <button type="button" disabled={state.busy} onClick={() => void apply()}>Apply change</button>}
+          {state.result.applyToken && !state.applied && <button type="button" className="btn primary" disabled={state.busy} onClick={() => void apply()}>Apply change</button>}
           <h4>Build: {state.result.build.status}</h4><pre>{state.result.build.output}</pre>
           <h4>Test: {state.result.test.status}</h4><pre>{state.result.test.output}</pre>
           <h4>Proposed diff: {targetPath}</h4><pre className="replacement">{state.result.diff}</pre>

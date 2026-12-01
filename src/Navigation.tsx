@@ -26,7 +26,7 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onD
       <nav className="nav-section conversations" aria-label="Projects">
         <div className="section-label">
           <span>PROJECTS</span>
-          <button type="button" className="project-add" aria-label="Add project" title="Add project" onClick={() => setRenaming({ id: onAdd(), title: "" })}>
+          <button type="button" className="btn icon quiet" aria-label="Add project" title="Add project" onClick={() => setRenaming({ id: onAdd(), title: "" })}>
             <Plus size={14} aria-hidden="true" />
           </button>
         </div>
@@ -64,7 +64,7 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onD
               {/* The project's name is in the tooltip, not the label, so a project is still the only button called by its name. */}
               <button
                 type="button"
-                className="project-delete"
+                className="btn icon project-delete"
                 aria-label="Delete project"
                 title={conversations.length < 2 ? "The last project cannot be deleted" : conversation.busy ? "Wait for the PM to finish" : `Delete ${conversation.title}`}
                 disabled={conversations.length < 2 || conversation.busy}
@@ -85,7 +85,7 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onD
                   <FileText size={13} aria-hidden="true" />
                   <span>{brief.title}</span>
                 </button>
-                {brief.live && <button type="button" className="project-delete" aria-label="Delete brief" title={`Delete ${brief.title}`} onClick={() => onDeleteBrief(conversation.id, brief.id)}>
+                {brief.live && <button type="button" className="btn icon project-delete" aria-label="Delete brief" title={`Delete ${brief.title}`} onClick={() => onDeleteBrief(conversation.id, brief.id)}>
                   <Trash2 size={12} aria-hidden="true" />
                 </button>}
               </li>)}

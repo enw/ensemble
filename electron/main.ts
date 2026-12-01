@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme } from 'electron';
 import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -144,7 +144,7 @@ function createWindow() {
     height: 900,
     minWidth: 900,
     minHeight: 620,
-    backgroundColor: '#f7f7f4',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161c18' : '#fbfbf8',
     title: 'Ensemble',
     icon,
     webPreferences: {

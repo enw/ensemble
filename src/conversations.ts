@@ -34,7 +34,9 @@ export const projectDocuments = [
 export type ProjectDocument = typeof projectDocuments[number];
 
 /** Everything that survives closing the app. Engineer results and apply receipts do not. */
-export type SavedWorkspace = { conversations: Conversation[]; activeId: string };
+export type SavedWorkspace = { conversations: Conversation[]; activeId: string; theme?: Theme };
+/** A chosen look. With none chosen, Ensemble follows the system's light or dark setting. */
+export type Theme = "light" | "dark";
 
 export const pmFailure = "Local PM could not respond. Check Ollama and qwen3.5:4b, then retry.";
 
@@ -99,9 +101,9 @@ const isLiveBrief = (value: unknown): value is Brief => isRecord(value) && value
 const isProject = (value: unknown): value is Project => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && isStrings(value.targets);
 
 /** What to write to disk: the workspace without anything that only makes sense while a request is running. */
-export function snapshot({ conversations, activeId }: SavedWorkspace) {
+export function snapshot({ conversations, activeId, theme }: SavedWorkspace) {
   return {
-    version: 2, activeId,
+    version: 2, activeId, theme,
     conversations: conversations.map(({ id, title, messages, queued, draft, selectedBriefId, briefs, project }) => ({ id, title, messages: withQueued(messages, queued), draft, selectedBriefId, briefs: briefs.filter((brief) => brief.live), project })),
   };
 }
@@ -134,5 +136,6 @@ export function restore(value: unknown): SavedWorkspace {
   // Version 1 always had the three built-in projects; from version 2 the saved list is the whole list, so deletions stick.
   const conversations = value.version === 1 ? initialConversations.map((initial) => restored.get(initial.id) ?? initial) : [...restored.values()];
   if (conversations.length === 0) return fresh;
-  return { conversations, activeId: conversations.some((conversation) => conversation.id === value.activeId) ? value.activeId as string : conversations[0].id };
+  const theme = value.theme === "light" || value.theme === "dark" ? value.theme : undefined;
+  return { conversations, theme, activeId: conversations.some((conversation) => conversation.id === value.activeId) ? value.activeId as string : conversations[0].id };
 }

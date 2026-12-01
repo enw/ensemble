@@ -8,6 +8,13 @@ Everything runs on your machine: a local Ollama model, local Docker, local files
 
 ![Ensemble with a project open: Navigation on the left, the project's chat in the centre, and a brief in Workspace on the right](assets/screenshot.png)
 
+<details>
+<summary>Dark theme</summary>
+
+![The same window in the dark theme](assets/screenshot-dark.png)
+
+</details>
+
 > **This is a proof of concept.** The PM is real. The Engineer is a deliberately narrow experiment that works on two project shapes only. See [PRODUCT.md](PRODUCT.md) for what it is trying to learn.
 
 ## Contents
@@ -92,6 +99,10 @@ Choosing a folder only validates that it is a directory. Its contents are not re
 
 Move a panel with the arrow buttons in its header. Resize by dragging a divider, or focus it and use the arrow keys. **Reset layout** restores the original arrangement and is disabled until something has changed. Rearranging panels never disturbs the conversation, draft or open brief. The layout itself is not saved between launches.
 
+### Light and dark
+
+Ensemble follows your system's light or dark setting. The theme button in the top bar steps through **System**, **Light** and **Dark**, and your choice is saved with the workspace.
+
 ## What goes where
 
 Ensemble asks before anything consequential happens, and tells you what will be disclosed.
@@ -111,7 +122,7 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 
 ### Saved on your machine
 
-The workspace is saved automatically and restored at launch: the list of projects and their names, each project's messages, unsent draft, PM-written briefs, open brief and folder, and which project was open.
+The workspace is saved automatically and restored at launch: your theme choice, the list of projects and their names, each project's messages, unsent draft, PM-written briefs, open brief and folder, and which project was open.
 
 - It lives in one plain JSON file, `workspace.json`, in the app's user data directory, readable only by your user account. It is not encrypted and never leaves the machine.
 - A saved folder that no longer exists at the next launch is dropped.

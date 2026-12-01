@@ -142,6 +142,19 @@ const path = require('node:path');
     const timeline = page.getByLabel('Conversation messages');
     assert.equal(await timeline.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight < 2), true);
     assert.ok(await page.getByRole('button', { name: 'Send message' }).isVisible());
+    // The theme button steps through system, light and dark, and the page takes the chosen look.
+    const themeButton = page.getByRole('button', { name: /^Theme:/ });
+    const look = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()]);
+    assert.equal(await themeButton.getAttribute('aria-label'), 'Theme: System');
+    await themeButton.click();
+    assert.equal(await themeButton.getAttribute('aria-label'), 'Theme: Light');
+    assert.deepEqual(await look(), ['light', '#fbfbf8']);
+    await themeButton.click();
+    assert.equal(await themeButton.getAttribute('aria-label'), 'Theme: Dark');
+    assert.deepEqual(await look(), ['dark', '#161c18']);
+    assert.equal(await message.inputValue(), '');
+    await themeButton.click();
+    assert.equal(await themeButton.getAttribute('aria-label'), 'Theme: System');
     // Projects are added, renamed and deleted in Navigation.
     const projects = page.getByRole('navigation', { name: 'Projects' });
     const chatTitle = page.locator('[data-panel="Chat"] .panel-controls span');

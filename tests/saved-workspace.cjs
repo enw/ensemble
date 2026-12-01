@@ -95,11 +95,14 @@ const { launch } = require('./launch.cjs');
     await page.getByRole('textbox', { name: 'Project name' }).press('Enter');
     await page.evaluate(() => { window.confirm = () => true; });
     await page.locator('.project-row', { hasText: 'Bookmark sorting' }).getByRole('button', { name: 'Delete project' }).click();
-    await saved((text) => text.includes('Notes finder') && text.includes('Unsent reading draft') && !text.includes('bookmarks'));
+    for (const name of ['Theme: Light', 'Theme: Dark']) { await page.getByRole('button', { name: /^Theme:/ }).click(); await page.getByRole('button', { name }).waitFor(); }
+    await saved((text) => text.includes('Notes finder') && text.includes('Unsent reading draft') && !text.includes('bookmarks') && text.includes('"theme":"dark"'));
     await app.close();
 
     ({ app, page, message } = await open());
     assert.deepEqual(await page.locator('.conversation-choice').allTextContents(), ['Live PM', 'Notes finder', 'Reading list']);
+    assert.equal(await page.getByRole('button', { name: 'Theme: Dark' }).count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
     assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Notes finder');
     await page.getByText('First note', { exact: true }).waitFor();
     assert.equal(await page.getByRole('list', { name: 'Notes finder briefs' }).getByRole('button', { name: 'Brief: Search notes' }).count(), 1);
