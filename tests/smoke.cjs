@@ -17,6 +17,9 @@ const path = require('node:path');
     // The navigation calls its entries Projects; the old label is gone.
     assert.equal(await page.getByRole('navigation', { name: 'Projects' }).count(), 1);
     assert.equal(await page.getByText(/conversations/i).count(), 0);
+    // The details panel is called Workspace; nothing visible or labelled still says Canvas.
+    assert.equal(await page.getByRole('heading', { name: 'Workspace', exact: true }).count(), 1);
+    assert.equal(await page.evaluate(() => /canvas/i.test(document.body.innerText) || [...document.querySelectorAll('[aria-label], [title]')].some((node) => /canvas/i.test(`${node.getAttribute('aria-label')} ${node.getAttribute('title')}`))), false);
     const reset = page.getByRole('button', { name: 'Reset layout' });
     assert.equal(await reset.isDisabled(), true);
     const picker = page.getByRole('button', { name: /My workspace/ });
@@ -76,7 +79,7 @@ const path = require('node:path');
     assert.equal(await page.evaluate(() => window.__chatNode === document.querySelector('[data-panel="Chat"]')), true);
     assert.equal(await message.inputValue(), 'Unfinished draft');
     assert.equal(await page.getByText('Sort bookmarks', { exact: true }).count(), 1);
-    const divider = page.getByRole('separator', { name: 'Resize Navigation and Canvas' });
+    const divider = page.getByRole('separator', { name: 'Resize Navigation and Workspace' });
     const before = await page.locator('[data-panel="Navigation"]').boundingBox();
     await divider.focus();
     await page.keyboard.press('ArrowRight');
@@ -91,7 +94,7 @@ const path = require('node:path');
     assert.equal(await reset.isDisabled(), false);
     await reset.click();
     assert.equal(await reset.isDisabled(), true);
-    assert.deepEqual(await page.locator('[data-panel]').evaluateAll((nodes) => nodes.map((node) => node.dataset.panel)), ['Navigation', 'Chat', 'Canvas']);
+    assert.deepEqual(await page.locator('[data-panel]').evaluateAll((nodes) => nodes.map((node) => node.dataset.panel)), ['Navigation', 'Chat', 'Workspace']);
     assert.equal(await message.inputValue(), 'Unfinished draft');
     assert.equal(await page.getByText('Sort bookmarks', { exact: true }).count(), 1);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 620));

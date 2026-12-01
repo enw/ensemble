@@ -56,7 +56,7 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer }: { br
   }
 
   return <aside className="canvas" aria-labelledby="canvas-title">
-    <header className="canvas-header"><div><div className="eyebrow">WORKSPACE</div><h2 id="canvas-title">Canvas</h2></div><PanelRight size={17} aria-hidden="true" /></header>
+    <header className="canvas-header"><div><div className="eyebrow">DETAILS</div><h2 id="canvas-title">Workspace</h2></div><PanelRight size={17} aria-hidden="true" /></header>
     {brief ? <div className="canvas-brief">
       <div className="eyebrow">{brief.live ? "DRAFT SCOPE BRIEF · REPOSITORY NOT INSPECTED" : "SAMPLE SCOPE BRIEF"}</div>
       <h3>{brief.title}</h3>

@@ -36,9 +36,9 @@ Build the desktop workspace before building the software-delivery workflow. The 
 |---|---|---|
 | **Navigation** | Choose what you’re working on | Switch between two sample conversations |
 | **Chat** | Talk to the PM | Send a message and get a clearly labeled scripted reply |
-| **Canvas** | Keep the thing you’re reviewing visible beside the conversation | Open a sample scope brief from the PM’s reply |
+| **Workspace** | Keep the thing you’re reviewing visible beside the conversation | Open a sample scope brief from the PM’s reply |
 
-**One test drive:** Launch Ensemble, choose a conversation, send a message, open the brief in Canvas, then reposition the areas without losing the conversation or the brief. Suggested starting layout: Navigation left, Chat center, Canvas right. Start with dockable, resizable panels in one window; free-floating areas are an open design choice, not a requirement for the skeleton.
+**One test drive:** Launch Ensemble, choose a conversation, send a message, open the brief in Workspace, then reposition the areas without losing the conversation or the brief. Suggested starting layout: Navigation left, Chat center, Canvas right. Start with dockable, resizable panels in one window; free-floating areas are an open design choice, not a requirement for the skeleton.
 
 No model credentials, repo access, real approvals, or Engineer runs are needed for this pass. It tests whether the three areas work together, not whether the PM is good at clarifying scope.
 

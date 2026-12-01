@@ -25,7 +25,7 @@ declare global {
 }
 
 const scriptedReply =
-  "Here is a sample scope brief to explore in Canvas. It is scripted, not based on your request.";
+  "Here is a sample scope brief to explore in Workspace. It is scripted, not based on your request.";
 
 function Navigation({
   conversations,
@@ -384,7 +384,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
             }}
           />
         ),
-        Canvas: (
+        Workspace: (
           <Canvas
             key={`${activeId}:${selectedProposal ?? active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
             brief={shownBrief}

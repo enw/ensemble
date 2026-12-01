@@ -1,16 +1,16 @@
 import React, { useRef, useState } from "react";
 
-type Panel = "Navigation" | "Chat" | "Canvas";
-const initialOrder: Panel[] = ["Navigation", "Chat", "Canvas"];
+type Panel = "Navigation" | "Chat" | "Workspace";
+const initialOrder: Panel[] = ["Navigation", "Chat", "Workspace"];
 const minimum: Record<Panel, number> = {
   Navigation: 180,
   Chat: 280,
-  Canvas: 220,
+  Workspace: 220,
 };
 const initialWeights: Record<Panel, number> = {
   Navigation: 1,
   Chat: 3,
-  Canvas: 1.4,
+  Workspace: 1.4,
 };
 
 export function Workspace({
