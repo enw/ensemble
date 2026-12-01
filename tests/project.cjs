@@ -28,12 +28,12 @@ const path = require('node:path');
     assert.equal(await page.locator('.project-bar strong').textContent(), 'project <safe>');
     assert.equal(await page.getByRole('group', { name: 'Folder' }).count(), 1);
     await page.getByLabel('Your message').fill('Draft remains');
-    await page.getByRole('button', { name: /My workspace/ }).click();
-    await page.getByRole('button', { name: 'Sample proposal: Search notes', exact: true }).click();
+    // A folder belongs to its project: opening another project's brief leaves it behind, and it is back on return.
+    await page.getByRole('button', { name: 'Brief: Search notes', exact: true }).click();
+    assert.equal(await page.getByText(folder, { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Live PM' }).click();
     assert.equal(await page.getByLabel('Your message').inputValue(), 'Draft remains');
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
-    await page.getByRole('button', { name: 'Close Sample proposal: Search notes' }).click();
-    await page.getByRole('button', { name: /My workspace/ }).click();
     const longFolder = path.join(root, 'long-project-'.repeat(16));
     await fs.mkdir(longFolder);
     await queue(longFolder);

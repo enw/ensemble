@@ -4,7 +4,7 @@ import path from 'node:path';
 import { committedFile, git } from '../../git';
 import type { Lane } from '../run';
 
-const targets = ['src/main.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/ProposalPicker.tsx', 'src/style.css'];
+const targets = ['src/main.tsx', 'src/Canvas.tsx', 'src/Workspace.tsx', 'src/Navigation.tsx', 'src/style.css'];
 /** Build inputs: the running checkout must match HEAD byte-for-byte. */
 const config = ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.electron.json', 'vite.config.mts'];
 /** Code that decides how checks run: the running checkout must match HEAD byte-for-byte. */

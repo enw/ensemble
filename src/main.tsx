@@ -2,13 +2,11 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
-  Layers2,
-  MessageSquare,
   Sparkles,
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
-import { ProposalPicker, type Proposal } from "./ProposalPicker";
+import { Navigation } from "./Navigation";
 import { pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
@@ -26,69 +24,6 @@ declare global {
 
 const scriptedReply =
   "Here is a sample scope brief to explore in Workspace. It is scripted, not based on your request.";
-
-function Navigation({
-  conversations,
-  activeId,
-  onSelect,
-  proposals,
-  selectedProposal,
-  onSelectProposal,
-  onCloseProposal,
-}: {
-  conversations: Conversation[];
-  activeId: string;
-  onSelect: (id: string) => void;
-  proposals: Proposal[];
-  selectedProposal: string | null;
-  onSelectProposal: (key: string) => void;
-  onCloseProposal: (key: string) => void;
-}) {
-  return (
-    <aside className="navigation" aria-label="Navigation">
-      <div className="brand">
-        <span className="brand-mark">
-          <Layers2 size={18} strokeWidth={2.2} />
-        </span>
-        <span>ensemble</span>
-      </div>
-      <ProposalPicker proposals={proposals} selected={selectedProposal} onSelect={onSelectProposal} onClose={onCloseProposal} />
-      <div className="nav-section">
-        <div className="section-label">WORKSPACE</div>
-        <div className="nav-item active">
-          <MessageSquare size={16} aria-hidden="true" />
-          <span>Projects</span>
-          <span className="nav-count">{conversations.length}</span>
-        </div>
-      </div>
-      <nav
-        className="nav-section conversations"
-        aria-label="Projects"
-      >
-        <div className="section-label">RECENT</div>
-        {conversations.map((conversation) => (
-          <button
-            type="button"
-            className="conversation-choice"
-            aria-current={conversation.id === activeId ? "page" : undefined}
-            onClick={() => onSelect(conversation.id)}
-            key={conversation.id}
-          >
-            <span className="conversation-dot" aria-hidden="true" />
-            <span>{conversation.title}</span>
-          </button>
-        ))}
-      </nav>
-      <div className="nav-footer">
-        <span className="profile-avatar">Y</span>
-        <span>
-          <strong>Your workspace</strong>
-          <small>Local session</small>
-        </span>
-      </div>
-    </aside>
-  );
-}
 
 function Chat({
   conversation,
@@ -226,22 +161,14 @@ function Chat({
 function App({ saved }: { saved: SavedWorkspace }) {
   const [conversations, setConversations] = useState(saved.conversations);
   const [activeId, setActiveId] = useState(saved.activeId);
-  const [selectedProposal, setSelectedProposal] = useState<string | null>(null);
-  const [dismissedProposals, setDismissedProposals] = useState(saved.dismissedProposals);
-  const [openedLiveBriefs, setOpenedLiveBriefs] = useState(saved.openedLiveBriefs);
   // Save shortly after any change so the workspace is there after a restart.
   useEffect(() => {
-    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId, openedLiveBriefs, dismissedProposals })).catch(() => {}), 250);
+    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId })).catch(() => {}), 250);
     return () => clearTimeout(timer);
-  }, [conversations, activeId, openedLiveBriefs, dismissedProposals]);
+  }, [conversations, activeId]);
   const active = conversations.find(
     (conversation) => conversation.id === activeId,
   )!;
-
-  const proposals = conversations.flatMap((conversation) =>
-    conversation.briefs.filter((brief) => !brief.live || (conversation.id === activeId && openedLiveBriefs.includes(brief.id)))
-      .map((brief) => ({ key: `${conversation.id}:${brief.id}`, label: `${brief.live ? "Proposal" : "Sample proposal"}: ${brief.title}`, brief }))
-  ).filter((proposal) => !dismissedProposals.includes(proposal.key));
 
   function updateActive(update: (conversation: Conversation) => Conversation) {
     setConversations((previous) =>
@@ -337,7 +264,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
     }
   }
 
-  const shownBrief = proposals.find((proposal) => proposal.key === selectedProposal)?.brief ?? active.briefs.find((brief) => brief.id === active.selectedBriefId);
+  const shownBrief = active.briefs.find((brief) => brief.id === active.selectedBriefId);
   // Engineer progress belongs to one brief, folder and live session; changing any of them starts clean.
   const engineerKey = `${shownBrief?.id}:${active.project?.path ?? ""}:${canvasEpoch}`;
 
@@ -350,11 +277,11 @@ function App({ saved }: { saved: SavedWorkspace }) {
           <Navigation
             conversations={conversations}
             activeId={activeId}
-            onSelect={(id) => { setSelectedProposal(null); setActiveId(id); }}
-            proposals={proposals}
-            selectedProposal={selectedProposal}
-            onSelectProposal={setSelectedProposal}
-            onCloseProposal={(key) => { setDismissedProposals((current) => [...current, key]); setSelectedProposal((current) => current === key ? null : current); }}
+            onSelect={setActiveId}
+            onOpenBrief={(projectId, briefId) => {
+              setActiveId(projectId);
+              setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId } : c));
+            }}
           />
         ),
         Chat: (
@@ -372,21 +299,14 @@ function App({ saved }: { saved: SavedWorkspace }) {
               if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
                   !window.confirm("Start fresh? This will clear the live conversation, brief, draft and folder.")) return;
               invalidateProject("live");
-              setSelectedProposal(null);
-              setOpenedLiveBriefs([]);
-              setDismissedProposals((current) => current.filter((key) => !key.startsWith("live:")));
               updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
-            onOpenBrief={(id) => {
-              setSelectedProposal(null);
-              if (active.id === "live") setOpenedLiveBriefs((current) => current.includes(id) ? current : [...current, id]);
-              updateActive((conversation) => ({ ...conversation, selectedBriefId: id }));
-            }}
+            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id }))}
           />
         ),
         Workspace: (
           <Canvas
-            key={`${activeId}:${selectedProposal ?? active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
+            key={`${activeId}:${active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
             brief={shownBrief}
             folder={active.id === "live" ? active.project : undefined}
             engineer={engineerStates[engineerKey]}
