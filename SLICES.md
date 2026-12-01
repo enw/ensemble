@@ -1,6 +1,10 @@
 # Ensemble — Walking skeleton slices
 
-**Status:** Proposed for review. See [PRODUCT.md](PRODUCT.md) for the product intent. These slices stop at the walking skeleton; no live model, repo tools, real approvals, or Engineer runs.
+**Status:** Delivered, and kept for history. All three slices are built and the app has since moved past them: it now has a live PM, saved projects and an experimental Engineer. For what the app does today, read [README.md](README.md); for the product intent, [PRODUCT.md](PRODUCT.md).
+
+Two names have changed since this was written: the right-hand panel, called Canvas below, is now **Workspace**, and conversations are now **projects**.
+
+The plan as written stopped at the walking skeleton: no live model, repo tools, real approvals, or Engineer runs.
 
 ## 1. Launch and take one turn
 

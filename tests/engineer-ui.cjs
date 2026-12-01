@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -6,13 +6,13 @@ const path = require('node:path');
 
 (async () => {
   const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-ui-')));
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ app, dialog }, folder) => {
       const req = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
       req('./dist-electron/pm.js').askPM = async () => ({ kind: 'brief', text: 'Draft ready', title: 'New UI', changes: 'Add a button', staysSame: 'Existing behavior', checks: 'Button works' });
-      req('./dist-electron/engineer.js').engineer = (...args) => { globalThis.engineerArgs = args; return new Promise((resolve) => { globalThis.finishEngineer = resolve; }); };
+      req('./dist-electron/engineer/run.js').run = (plan, brief) => { globalThis.engineerArgs = [plan.folder, brief]; return new Promise((resolve) => { globalThis.finishEngineer = resolve; }); };
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
       dialog.showMessageBox = async () => ({ response: 1 });
     }, folder);
@@ -31,6 +31,19 @@ const path = require('node:path');
     await page.getByText('Build failed', { exact: true }).waitFor();
     await page.getByText('proposed code', { exact: true }).waitFor();
     await page.getByText('synthetic diff', { exact: true }).waitFor();
+    // Leaving the conversation and coming back keeps the result, including one that finished while away.
+    await page.getByRole('button', { name: 'Bookmark sorting' }).click();
+    assert.equal(await page.getByText('proposed code').count(), 0);
+    await page.getByRole('button', { name: 'Live PM' }).click();
+    await page.getByText('Build failed', { exact: true }).waitFor();
+    await page.getByText('proposed code', { exact: true }).waitFor();
+    assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
+    await run.click();
+    await page.getByText('Building candidate…').waitFor();
+    await page.getByRole('button', { name: 'Bookmark sorting' }).click();
+    await app.evaluate(() => globalThis.finishEngineer({ commit: 'away', replacement: 'finished while away', diff: 'away diff', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: '' } }));
+    await page.getByRole('button', { name: 'Live PM' }).click();
+    await page.getByText('finished while away', { exact: true }).waitFor();
     await run.click();
     await page.getByText('Building candidate…').waitFor();
     await page.getByRole('button', { name: 'Clear folder' }).click();
@@ -58,7 +71,9 @@ const path = require('node:path');
       const root = await process.getBuiltinModule('fs/promises').realpath(app.getAppPath());
       const commit = process.getBuiltinModule('child_process').execFileSync('/usr/bin/git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
       const req = process.getBuiltinModule('module').createRequire(root + '/package.json');
-      req('./dist-electron/self-engineer.js').engineerSelf = async (_folder, _brief, targetPath) => ({ commit, targetPath, replacement: 'synthetic', diff: 'synthetic', build: { status: 'passed' }, test: { status: 'passed' } });
+      const engine = req('./dist-electron/engineer/run.js');
+      const pending = engine.run;
+      engine.run = async (plan, brief) => plan.folder === root ? { commit, targetPath: plan.target, replacement: 'synthetic', diff: 'synthetic', build: { status: 'passed' }, test: { status: 'passed' } } : pending(plan, brief);
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       return root;
     });
@@ -80,7 +95,7 @@ const path = require('node:path');
     await app.evaluate(() => globalThis.finishEngineer({ commit: 'old-session', replacement: 'old session result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } }));
     await page.waitForTimeout(100);
     assert.equal(await page.getByText('old session result').count(), 0);
-    await page.getByText('No project folder').waitFor();
+    await page.getByText('No folder').waitFor();
     await page.getByRole('button', { name: 'Notes search' }).click();
     await page.getByLabel('Your message').fill('sample');
     await page.getByRole('button', { name: 'Send message' }).click();

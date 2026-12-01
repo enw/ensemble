@@ -21,17 +21,9 @@ button:focus-visible, textarea:focus-visible { outline: 3px solid #8fa79a; outli
 .navigation { background: #f1f2ed; border-right: 1px solid #e1e4dc; padding: 27px 15px 18px; display: flex; flex-direction: column; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; font-size: 18px; font-weight: 680; letter-spacing: -.7px; }
 .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; color: #fff; background: #526b5a; border-radius: 9px; }
-.workspace-picker { display: flex; align-items: center; gap: 10px; width: 100%; margin: 35px 0 0; padding: 10px 8px; border: 1px solid #dfe3da; border-radius: 9px; background: #f8f9f5; text-align: left; cursor: pointer; }
-.proposals { max-height: 30vh; overflow-y: auto; padding-top: 15px; }
-.proposal-row { display: flex; align-items: center; border-radius: 7px; }
-.proposal-choice { flex: 1; min-width: 0; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: #4d564d; text-align: left; font-size: 12px; overflow-wrap: anywhere; cursor: pointer; }
-.proposal-choice:hover, .proposal-choice[aria-pressed="true"] { background: #e2e8df; color: #405c48; }
-.proposal-close { flex: none; padding: 4px 8px; border: 0; background: transparent; color: #526b5a; font-size: 17px; cursor: pointer; }
-.proposals-empty { padding: 0 10px; color: #727b70; }
-.workspace-avatar, .profile-avatar { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: #dce5d9; color: #47604d; font-size: 12px; font-weight: 700; }
-.workspace-picker strong, .nav-footer strong { display: block; font-size: 12px; font-weight: 650; }
-.workspace-picker small, .nav-footer small { display: block; margin-top: 3px; font-size: 10px; color: #727b70; }
-.picker-icon { margin-left: auto; color: #8b9488; }
+.profile-avatar { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: #dce5d9; color: #47604d; font-size: 12px; font-weight: 700; }
+.nav-footer strong { display: block; font-size: 12px; font-weight: 650; }
+.nav-footer small { display: block; margin-top: 3px; font-size: 10px; color: #727b70; }
 .nav-section { margin-top: 36px; }
 .section-label, .eyebrow { color: #899187; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
 .section-label { padding: 0 10px; margin-bottom: 12px; }
@@ -82,3 +74,21 @@ h1, h2, h3, p { margin: 0; }
 .drop-feedback { position: fixed; z-index: 100; inset: 12px; display: grid; place-items: center; border: 2px dashed #81a08a; border-radius: 10px; background: #e5eee8dd; color: #405c48; font-weight: 650; pointer-events: none; }
 
 .canvas-brief pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; background: #eef1eb; padding: 10px; font-size: 11px; }
+.copy-brief { margin-top: 20px; }
+.layout-toolbar button:disabled { opacity: .45; cursor: default; }
+.project-briefs { margin: 0 0 4px; padding: 0 0 0 16px; list-style: none; }
+.brief-choice { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; color: #5d665c; text-align: left; font-size: 11.5px; overflow-wrap: anywhere; cursor: pointer; }
+.brief-choice svg { flex: none; }
+.brief-choice:hover, .brief-choice[aria-pressed="true"] { background: #e2e8df; color: #405c48; }
+.canvas-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 20px; border-bottom: 1px solid #eceee9; }
+.canvas-tabs button { padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: #727b70; font-size: 11.5px; cursor: pointer; }
+.canvas-tabs button:hover, .canvas-tabs button[aria-selected="true"] { background: #e2e8df; color: #405c48; }
+.canvas-tabs button[aria-selected="true"] { font-weight: 650; }
+.canvas-brief .document-empty { margin-top: 20px; color: #a1aaa0; }
+.brief-list { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.brief-list button { display: block; width: 100%; padding: 12px 14px; border: 1px solid #dfe3da; border-radius: 9px; background: #fff; text-align: left; cursor: pointer; }
+.brief-list button:hover { border-color: #8fa79a; }
+.brief-list strong { display: block; font-size: 13px; color: #292d29; }
+.brief-list small { display: block; margin-top: 4px; font-size: 11px; color: #727b70; }
+.all-briefs { margin: 0 0 18px; padding: 0; border: 0; background: transparent; color: #526b5a; font-size: 12px; cursor: pointer; }
+.all-briefs:hover { text-decoration: underline; }

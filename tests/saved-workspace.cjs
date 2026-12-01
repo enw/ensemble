@@ -1,0 +1,101 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { launch } = require('./launch.cjs');
+
+// Each project's messages, draft, brief and folder survive closing the app.
+(async () => {
+  const userData = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-saved-')));
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-saved-project-')));
+  const stateFile = path.join(userData, 'workspace.json');
+  const open = async () => {
+    const app = await launch(userData);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(10000);
+    assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), userData);
+    await app.evaluate(({ app, dialog }, folder) => {
+      const req = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
+      const localModel = req('./dist-electron/local-model.js');
+      localModel.askLocalModel = localModel.inMemoryModel(() => new Promise((resolve) => { globalThis.answer = resolve; }));
+      req('./dist-electron/engineer/run.js').run = () => new Promise(() => {});
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      dialog.showMessageBox = async () => ({ response: 1 });
+    }, folder);
+    return { app, page, message: page.getByLabel('Your message') };
+  };
+  const saved = async (test) => { for (let i = 0; i < 50 && !(fs.existsSync(stateFile) && test(fs.readFileSync(stateFile, 'utf8'))); i++) await new Promise((resolve) => setTimeout(resolve, 100)); assert.ok(test(fs.readFileSync(stateFile, 'utf8'))); };
+  const brief = { kind: 'brief', text: 'Draft ready', title: 'Sorting', changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting' };
+  try {
+    let { app, page, message } = await open();
+    await message.fill('Please add sorting');
+    await message.press('Enter');
+    await page.getByText('Local PM is thinking…').waitFor();
+    await app.evaluate((_, reply) => globalThis.answer(reply), brief);
+    await page.getByRole('button', { name: 'Open brief' }).click();
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    await page.getByText(folder, { exact: true }).waitFor();
+    await message.fill('Unsent live draft');
+    await page.getByRole('button', { name: 'Notes search' }).click();
+    await message.fill('First note');
+    await message.press('Enter');
+    await message.fill('Unsent notes draft');
+    await saved((text) => text.includes('Unsent notes draft') && text.includes('Unsent live draft'));
+    assert.equal(fs.statSync(stateFile).mode & 0o777, 0o600);
+    await app.close();
+
+    // After a restart the last project is open, and every project has what it had.
+    ({ app, page, message } = await open());
+    assert.equal(await page.getByRole('heading', { name: 'Notes search' }).count(), 1);
+    await page.getByText('First note', { exact: true }).waitFor();
+    assert.equal(await message.inputValue(), 'Unsent notes draft');
+    assert.equal(await page.getByText(folder, { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Live PM' }).click();
+    await page.getByText('Please add sorting', { exact: true }).waitFor();
+    assert.equal(await message.inputValue(), 'Unsent live draft');
+    assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
+    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sorting' }).count(), 1);
+    // The restored folder is approved again, so the Engineer can run on it.
+    await page.getByRole('button', { name: 'Implement this' }).click();
+    await page.getByText('Building candidate…').waitFor();
+    // A request still running at close can be retried after the restart.
+    await message.fill('Also reverse order');
+    await message.press('Enter');
+    await page.getByText('Local PM is thinking…').waitFor();
+    await saved((text) => text.includes('Also reverse order'));
+    await app.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+
+    ({ app, page, message } = await open());
+    await page.getByText('Also reverse order', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByText('Local PM is thinking…').waitFor();
+    await app.evaluate((_, reply) => globalThis.answer(reply), { ...brief, text: 'Second draft' });
+    await page.getByText('Second draft', { exact: true }).waitFor();
+    // A saved folder that no longer exists is dropped.
+    await page.getByText('No folder').waitFor();
+    // Start fresh clears what is saved for Live PM and leaves the other projects alone.
+    await page.evaluate(() => { window.confirm = () => true; });
+    await page.getByRole('button', { name: 'Start fresh' }).click();
+    await saved((text) => !text.includes('Please add sorting'));
+    await app.close();
+
+    ({ app, page, message } = await open());
+    assert.equal(await page.getByText('Please add sorting').count(), 0);
+    await page.getByRole('button', { name: 'Notes search' }).click();
+    await page.getByText('First note', { exact: true }).waitFor();
+    await app.close();
+
+    // An unreadable file starts a fresh workspace instead of failing to open.
+    fs.writeFileSync(stateFile, '{"version":1,"conversations":"broken"');
+    ({ app, page, message } = await open());
+    assert.equal(await page.getByRole('heading', { name: 'Live PM' }).count(), 1);
+    assert.equal(await page.getByText('First note').count(), 0);
+    assert.equal(await page.evaluate(() => window.workspaceState.save([]).then(() => false, () => true)), true);
+    await app.close();
+    console.log('Saved workspace tests passed');
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true });
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+})().catch((error) => { console.error(error); process.exit(1); });

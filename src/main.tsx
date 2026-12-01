@@ -2,144 +2,28 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
-  Layers2,
-  MessageSquare,
   Sparkles,
 } from "lucide-react";
 import "./style.css";
 import { Workspace } from "./Workspace";
-import { ProposalPicker, type Proposal } from "./ProposalPicker";
-import { Canvas, type Brief, type EngineerResult } from "./Canvas";
-
-type Message = {
-  id: number;
-  role: "you" | "pm";
-  text: string;
-  briefId?: string;
-};
-type Conversation = {
-  id: string;
-  title: string;
-  messages: Message[];
-  draft: string;
-  selectedBriefId: string | null;
-  briefs: Brief[];
-  busy?: boolean;
-  error?: string;
-  project?: { name: string; path: string; kind?: "self" };
-  projectError?: string;
-};
+import { Navigation } from "./Navigation";
+import { pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
+import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
   interface Window {
-    localEngineer: { run: (request: { folder: string; brief: string; targetPath?: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
+    localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
-    projectFolder: { choose: () => Promise<Conversation["project"] | null>; drop: (file: File) => Promise<Conversation["project"]> };
+    projectFolder: { choose: () => Promise<Project | null>; drop: (file: File) => Promise<Project> };
+    systemClipboard: { writeText: (text: string) => Promise<void> };
+    /** Absent when the renderer runs outside Electron, as in the container smoke check. */
+    workspaceState?: { load: () => Promise<unknown>; save: (state: object) => Promise<void> };
   }
 }
 
-const initialConversations: Conversation[] = [
-  { id: "live", title: "Live PM", messages: [], draft: "", selectedBriefId: null, briefs: [] },
-  {
-    id: "bookmarks",
-    title: "Bookmark sorting",
-    messages: [],
-    draft: "",
-    selectedBriefId: null,
-    briefs: [{
-      id: "bookmark-brief",
-      title: "Sort bookmarks",
-      outcome: "Make bookmarks easier to find.",
-      scope:
-        "Add a title A–Z sort option. Keep newest first as the default and preserve search and filters.",
-      check:
-        "Verify both sort orders and confirm search and filters still work.",
-    }],
-  },
-  {
-    id: "notes",
-    title: "Notes search",
-    messages: [],
-    draft: "",
-    selectedBriefId: null,
-    briefs: [{
-      id: "notes-brief",
-      title: "Search notes",
-      outcome: "Help people find a note quickly.",
-      scope:
-        "Add a text search for note titles. Keep existing notes and their order unchanged.",
-      check:
-        "Verify matching titles appear and clearing the search restores the list.",
-    }],
-  },
-];
-
 const scriptedReply =
-  "Here is a sample scope brief to explore in Canvas. It is scripted, not based on your request.";
-
-function Navigation({
-  conversations,
-  activeId,
-  onSelect,
-  proposals,
-  selectedProposal,
-  onSelectProposal,
-  onCloseProposal,
-}: {
-  conversations: Conversation[];
-  activeId: string;
-  onSelect: (id: string) => void;
-  proposals: Proposal[];
-  selectedProposal: string | null;
-  onSelectProposal: (key: string) => void;
-  onCloseProposal: (key: string) => void;
-}) {
-  return (
-    <aside className="navigation" aria-label="Navigation">
-      <div className="brand">
-        <span className="brand-mark">
-          <Layers2 size={18} strokeWidth={2.2} />
-        </span>
-        <span>ensemble</span>
-      </div>
-      <ProposalPicker proposals={proposals} selected={selectedProposal} onSelect={onSelectProposal} onClose={onCloseProposal} />
-      <div className="nav-section">
-        <div className="section-label">WORKSPACE</div>
-        <div className="nav-item active">
-          <MessageSquare size={16} aria-hidden="true" />
-          <span>Conversations</span>
-          <span className="nav-count">{conversations.length}</span>
-        </div>
-      </div>
-      <nav
-        className="nav-section conversations"
-        aria-label="Conversations"
-      >
-        <div className="section-label">RECENT</div>
-        {conversations.map((conversation) => (
-          <button
-            type="button"
-            className="conversation-choice"
-            aria-current={conversation.id === activeId ? "page" : undefined}
-            onClick={() => onSelect(conversation.id)}
-            key={conversation.id}
-          >
-            <span className="conversation-dot" aria-hidden="true" />
-            <span>{conversation.title}</span>
-          </button>
-        ))}
-      </nav>
-      <div className="nav-footer">
-        <span className="profile-avatar">Y</span>
-        <span>
-          <strong>Your workspace</strong>
-          <small>Local session</small>
-        </span>
-      </div>
-    </aside>
-  );
-}
+  "Here is a sample scope brief to explore in Workspace. It is scripted, not based on your request.";
 
 function Chat({
   conversation,
@@ -170,11 +54,17 @@ function Chat({
     event.preventDefault();
     onSend();
   }
+  /** Return alone sends; Return with any modifier keeps the textarea's own behavior. */
+  function sendOnReturn(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onSend();
+  }
   return (
     <main className="chat" aria-labelledby="chat-title">
       <header className="chat-header">
         <div>
-          <div className="eyebrow">CONVERSATION</div>
+          <div className="eyebrow">PROJECT</div>
           <h1 id="chat-title">{conversation.title}</h1>
         </div>
         <div className="chat-header-actions">
@@ -184,8 +74,8 @@ function Chat({
           {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
         </div>
       </header>
-      <div className="project-bar" role="group" aria-label="Active project">
-        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No project folder"}</strong>
+      <div className="project-bar" role="group" aria-label="Folder">
+        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
           {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
         </div>
         <button type="button" onClick={onChooseFolder}>{conversation.project ? "Replace folder" : "Choose folder"}</button>
@@ -246,6 +136,7 @@ function Chat({
               placeholder="Describe what you’d like to work on…"
               value={conversation.draft}
               onChange={(event) => onDraftChange(event.target.value)}
+              onKeyDown={sendOnReturn}
             />
             <div className="composer-bottom">
               <span>Start with an idea, big or small</span>
@@ -267,20 +158,17 @@ function Chat({
   );
 }
 
-function App() {
-  const [conversations, setConversations] = useState(initialConversations);
-  const [activeId, setActiveId] = useState(initialConversations[0].id);
-  const [selectedProposal, setSelectedProposal] = useState<string | null>(null);
-  const [dismissedProposals, setDismissedProposals] = useState<string[]>([]);
-  const [openedLiveBriefs, setOpenedLiveBriefs] = useState<string[]>([]);
+function App({ saved }: { saved: SavedWorkspace }) {
+  const [conversations, setConversations] = useState(saved.conversations);
+  const [activeId, setActiveId] = useState(saved.activeId);
+  // Save shortly after any change so the workspace is there after a restart.
+  useEffect(() => {
+    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId })).catch(() => {}), 250);
+    return () => clearTimeout(timer);
+  }, [conversations, activeId]);
   const active = conversations.find(
     (conversation) => conversation.id === activeId,
   )!;
-
-  const proposals = conversations.flatMap((conversation) =>
-    conversation.briefs.filter((brief) => !brief.live || (conversation.id === activeId && openedLiveBriefs.includes(brief.id)))
-      .map((brief) => ({ key: `${conversation.id}:${brief.id}`, label: `${brief.live ? "Proposal" : "Sample proposal"}: ${brief.title}`, brief }))
-  ).filter((proposal) => !dismissedProposals.includes(proposal.key));
 
   function updateActive(update: (conversation: Conversation) => Conversation) {
     setConversations((previous) =>
@@ -296,6 +184,7 @@ function App() {
   activeIdRef.current = activeId;
   const [dragging, setDragging] = useState(false);
   const [canvasEpoch, setCanvasEpoch] = useState(0);
+  const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState>>({});
 
   function invalidateProject(id: string) {
     if (id === "live") setCanvasEpoch((epoch) => epoch + 1);
@@ -359,7 +248,7 @@ function App() {
         return { ...c, busy: false, briefs: brief ? [...c.briefs, brief] : c.briefs, messages: [...c.messages, { id: c.messages.length, role: "pm", text: reply.text, briefId: brief?.id }] };
       });
     } catch {
-      updateLive((c) => ({ ...c, busy: false, error: "Local PM could not respond. Check Ollama and qwen3.5:4b, then retry." }));
+      updateLive((c) => ({ ...c, busy: false, error: pmFailure }));
     } finally { inFlight.current = false; }
   }
 
@@ -375,20 +264,24 @@ function App() {
     }
   }
 
+  const shownBrief = active.briefs.find((brief) => brief.id === active.selectedBriefId);
+  // Engineer progress belongs to one brief, folder and live session; changing any of them starts clean.
+  const engineerKey = `${shownBrief?.id}:${active.project?.path ?? ""}:${canvasEpoch}`;
+
   return (
     <>
-    {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this conversation</div>}
+    {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
     <Workspace
       panels={{
         Navigation: (
           <Navigation
             conversations={conversations}
             activeId={activeId}
-            onSelect={(id) => { setSelectedProposal(null); setActiveId(id); }}
-            proposals={proposals}
-            selectedProposal={selectedProposal}
-            onSelectProposal={setSelectedProposal}
-            onCloseProposal={(key) => { setDismissedProposals((current) => [...current, key]); setSelectedProposal((current) => current === key ? null : current); }}
+            onSelect={setActiveId}
+            onOpenBrief={(projectId, briefId) => {
+              setActiveId(projectId);
+              setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId, openDocument: undefined } : c));
+            }}
           />
         ),
         Chat: (
@@ -406,23 +299,23 @@ function App() {
               if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
                   !window.confirm("Start fresh? This will clear the live conversation, brief, draft and folder.")) return;
               invalidateProject("live");
-              setSelectedProposal(null);
-              setOpenedLiveBriefs([]);
-              setDismissedProposals((current) => current.filter((key) => !key.startsWith("live:")));
               updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
-            onOpenBrief={(id) => {
-              setSelectedProposal(null);
-              if (active.id === "live") setOpenedLiveBriefs((current) => current.includes(id) ? current : [...current, id]);
-              updateActive((conversation) => ({ ...conversation, selectedBriefId: id }));
-            }}
+            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id, openDocument: undefined }))}
           />
         ),
-        Canvas: (
+        Workspace: (
           <Canvas
-            key={`${activeId}:${selectedProposal ?? active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
-            brief={proposals.find((proposal) => proposal.key === selectedProposal)?.brief ?? active.briefs.find((brief) => brief.id === active.selectedBriefId)}
+            key={`${activeId}:${active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
+            brief={shownBrief}
+            briefs={active.briefs}
+            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id }))}
+            onShowBriefs={() => updateActive((conversation) => ({ ...conversation, selectedBriefId: null, openDocument: undefined }))}
+            openDocument={active.openDocument}
+            onOpenDocument={(openDocument) => updateActive((conversation) => ({ ...conversation, openDocument }))}
             folder={active.id === "live" ? active.project : undefined}
+            engineer={engineerStates[engineerKey]}
+            onEngineer={(state) => setEngineerStates((previous) => ({ ...previous, [engineerKey]: state }))}
           />
         ),
       }}
@@ -431,8 +324,10 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+void (window.workspaceState?.load() ?? Promise.resolve(null)).catch(() => null).then((value) => {
+  createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <App saved={restore(value)} />
+    </React.StrictMode>,
+  );
+});

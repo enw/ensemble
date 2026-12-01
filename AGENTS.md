@@ -1,0 +1,75 @@
+# Ensemble — agent guide
+
+Local Electron proof of concept: a PM chat that turns a rough request into a scope brief, plus a narrow experimental Engineer that proposes, checks and applies a one-file change. Read [README.md](README.md) for user-facing behavior and [PRODUCT.md](PRODUCT.md) for intent. [SLICES.md](SLICES.md) describes the original walking skeleton only; the code has moved past it.
+
+## Commands
+
+```sh
+npm install
+npm start               # build, then launch Electron
+npm run typecheck       # renderer and main-process tsconfigs
+npm run build           # typecheck + vite build (dist/) + tsc (dist-electron/)
+npm run test:smoke      # scripted workspace flow in real Electron
+npm run test:project    # folder choose/drop, then the saved workspace across restarts
+npm run test:live       # local model adapter, then Live PM with an in-memory model
+npm run test:engineer   # Engineer run, both lanes, apply, IPC and UI
+npm run test:renderer-lane  # renderer lane against real Docker
+```
+
+- Tests are plain Node scripts using `node:assert` and `playwright-core`; there is no test runner, linter or formatter. Each `test:*` script rebuilds first because tests import from `dist-electron/` and launch the built app.
+- `test:engineer` needs a local Docker daemon and the already-pulled `node:26-bookworm-slim` image, for `tests/lane-three-file.cjs` only.
+- `test:renderer-lane` reads committed HEAD of this checkout, so commit first, and needs `npm run prepare:renderer`.
+- Test the Engineer through `plan` and `run` in `electron/engineer/run.ts`. `run` accepts a fake `sandbox` and `model`, and a plan can carry a fake lane; see `tests/engineer-run.cjs`. Do not patch `child_process` or `http` to reach it.
+- Substitute the model with `inMemoryModel` from `electron/local-model.ts`: pass it to `askPM` or `run`, or assign it to the module's `askLocalModel` export inside the Electron process. Only `tests/local-model.cjs` replaces `http.request`, to test the loopback adapter itself.
+- Launch Electron in tests with `launch()` from `tests/launch.cjs`, which gives the app its own temporary user data directory. Launching it any other way reads and overwrites the developer's real saved workspace.
+- No test contacts Ollama. The Electron tests replace `dialog`, the `run` export or the `askLocalModel` export inside the Electron process.
+- A running app does not hot reload. Rebuild and relaunch to see a change.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
+| `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard`, `workspaceState` |
+| `electron/pm.ts` | Live PM prompt and strict validation of turns and replies |
+| `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
+| `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |
+| `electron/engineer/lanes/` | What differs per project shape: `three-file.ts` and `renderer.ts` (the self-repository lane) |
+| `electron/engineer/sandbox.ts` | The one container policy: offline, non-root, bounded, never pulls |
+| `electron/git.ts` | The one scrubbed git runner and committed-file reader |
+| `electron/workspace-state.ts` | Reads and atomically writes the saved workspace file |
+| `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
+| `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Workspace.tsx` owns layout |
+| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png` is the README's picture of the app |
+| `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
+
+## Invariants
+
+These are the point of the experiment. Do not relax one as a side effect of another change; raise it first.
+
+- **Renderer stays sandboxed.** `contextIsolation`, `sandbox`, no Node integration, navigation and new windows denied. New OS capabilities go through a narrow `preload.ts` bridge and a handler that calls `authorizedWindow` and validates its payload shape exactly.
+- **Local only.** The model endpoint is the fixed loopback `127.0.0.1:11434` with model `qwen3.5:4b`. No provider configuration, proxies, redirects, credentials or remote calls.
+- **Nothing reaches the model or disk without native consent.** Engineer runs and Apply each have their own confirmation dialog. The project folder's name and path are never sent to the PM.
+- **Engineer works from committed HEAD**, never the working tree, in disposable non-root offline containers with `--pull=never`. Apply writes only the tested bytes to one file, refuses stale state, and never stages or commits.
+- **State belongs to its project and is saved locally.** Each project's messages, draft, briefs and folder are written to one JSON file in the user data directory and restored at launch. Engineer results and apply receipts stay session-only. No database, sync or remote storage. Saved content is untrusted when read back: `restore` in `src/conversations.ts` validates it, and saved folders are re-checked and re-approved by the main process.
+- **Layout and conversation state stay separate.** Moving or resizing panels must not reset messages, drafts or the open brief; `test:smoke` asserts this.
+
+## Traps when changing files
+
+- **Supporting a new project shape:** add a lane in `electron/engineer/lanes/` and select it in `laneFor`. Safety policy belongs in `run.ts`, `sandbox.ts` and `git.ts`, never in a lane.
+- **Adding a file under `src/`:** add it to `snapshotFiles` in `electron/engineer/lanes/renderer.ts`, or the renderer lane's build cannot see it. Add it to `targets` only if the Engineer may edit it. Files under `electron/` are picked up from the committed tree.
+- **Apply only writes directly inside `src/`.** A lane target elsewhere is refused by `electron/apply.ts`.
+- **Image tag inputs are listed twice:** `metadataFiles` in `electron/engineer/lanes/renderer.ts` and `files` in `scripts/prepare-renderer.cjs` must match. Changing `package.json`, `package-lock.json` or anything in `scripts/` changes the tag, so re-run `npm run prepare:renderer`.
+- **The self-repository lane only sees commits.** Build config and tooling in the checkout must match HEAD byte-for-byte, so it fails on uncommitted changes to those files.
+- **Binary paths are absolute** (`/usr/local/bin/docker`, `/usr/bin/git`, `/usr/bin/diff`) with a scrubbed environment. This is deliberate; do not switch to `PATH` lookup.
+- **Tests select by accessible name and label.** Renaming a button, heading or `aria-label` breaks them, and `scripts/renderer-smoke.cjs` as well, which also changes the image tag.
+
+## Conventions
+
+- TypeScript strict in both projects. Main process compiles as Node16 CommonJS; the renderer is bundled by Vite.
+- No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image.
+- Validate untrusted values (IPC payloads, model output) by exact key set and bounded size, and reject rather than coerce.
+- Keep files under 500 lines. `src/main.tsx` is close; split by responsibility before adding much to it.
+- Every model request goes through `electron/local-model.ts`. Callers pass their own response size cap and validate the reply's shape themselves.
+- Update README.md when user-visible behavior, limits or disclosures change; its consent and data-flow statements must stay true. Retake `assets/screenshot.png` when the window's look changes noticeably, and update the status table in PRODUCT.md when a capability lands.
+- Conventional commit subjects that state the user-visible outcome, e.g. `feat: apply a tested change to the selected project`.

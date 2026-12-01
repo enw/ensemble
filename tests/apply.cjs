@@ -3,7 +3,9 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { rootIdentity, makeReceipt, applyReceipt } = require('../dist-electron/apply.js');
+const { rootIdentity, makeReceipt: make, applyReceipt } = require('../dist-electron/apply.js');
+const allowed = ['src/index.js', 'src/Canvas.tsx', 'src/../package.json', 'package.json', 'src/nested/file.js'];
+const makeReceipt = (folder, root, commit, replacement, target = 'src/index.js') => make(folder, root, commit, replacement, target, allowed);
 
 (async () => {
   const outer = await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-apply-test-'));
@@ -21,6 +23,9 @@ const { rootIdentity, makeReceipt, applyReceipt } = require('../dist-electron/ap
     const commit = git('rev-parse', 'HEAD');
     const receipt = async () => makeReceipt(folder, await rootIdentity(folder), commit, 'replacement\n');
     await assert.rejects(makeReceipt(folder, await rootIdentity(folder), commit, 'x', 'src/../package.json'), /Unsupported/);
+    await assert.rejects(makeReceipt(folder, await rootIdentity(folder), commit, 'x', 'package.json'), /Unsupported/);
+    await assert.rejects(makeReceipt(folder, await rootIdentity(folder), commit, 'x', 'src/nested/file.js'), /Unsupported/);
+    await assert.rejects(make(folder, await rootIdentity(folder), commit, 'x', 'src/index.js', ['src/Canvas.tsx']), /Unsupported/);
     let rendererReceipt = await makeReceipt(folder, await rootIdentity(folder), commit, 'renderer replacement\n', 'src/Canvas.tsx');
     await fs.writeFile(renderer, 'dirty\n');
     await assert.rejects(applyReceipt(rendererReceipt), /working/);

@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright-core');
+const { launch } = require('./launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -9,7 +9,7 @@ const path = require('node:path');
   const folder = path.join(root, 'project <safe>');
   const file = path.join(root, 'file.txt');
   await fs.mkdir(folder); await fs.writeFile(file, 'synthetic');
-  const app = await electron.launch({ args: [path.join(__dirname, '..')] });
+  const app = await launch();
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ dialog }) => {
@@ -26,14 +26,14 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText(folder, { exact: true }).waitFor();
     assert.equal(await page.locator('.project-bar strong').textContent(), 'project <safe>');
-    assert.equal(await page.getByRole('group', { name: 'Active project' }).count(), 1);
+    assert.equal(await page.getByRole('group', { name: 'Folder' }).count(), 1);
     await page.getByLabel('Your message').fill('Draft remains');
-    await page.getByRole('button', { name: /My workspace/ }).click();
-    await page.getByRole('button', { name: 'Sample proposal: Search notes', exact: true }).click();
+    // A folder belongs to its project: opening another project's brief leaves it behind, and it is back on return.
+    await page.getByRole('button', { name: 'Brief: Search notes', exact: true }).click();
+    assert.equal(await page.getByText(folder, { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Live PM' }).click();
     assert.equal(await page.getByLabel('Your message').inputValue(), 'Draft remains');
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
-    await page.getByRole('button', { name: 'Close Sample proposal: Search notes' }).click();
-    await page.getByRole('button', { name: /My workspace/ }).click();
     const longFolder = path.join(root, 'long-project-'.repeat(16));
     await fs.mkdir(longFolder);
     await queue(longFolder);
@@ -56,7 +56,7 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Replace folder' }).click();
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
-    assert.equal(await page.getByText('No project folder').count(), 1);
+    assert.equal(await page.getByText('No folder').count(), 1);
     await queue(file);
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText('Please choose one existing folder, not a file.').waitFor();
@@ -76,7 +76,7 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Start fresh' }).click();
     await app.evaluate((_electron, folder) => globalThis.resolveDialog({ canceled: false, filePaths: [folder] }), folder);
     await page.waitForTimeout(100);
-    assert.equal(await page.getByText('No project folder').count(), 1);
+    assert.equal(await page.getByText('No folder').count(), 1);
     const textDrag = await page.evaluate(() => {
       const data = new DataTransfer(); data.setData('text/plain', 'synthetic text');
       return ['dragenter', 'dragover', 'dragleave', 'drop'].map((type) => {
@@ -109,7 +109,7 @@ const path = require('node:path');
     await page.getByText('Please choose one existing folder, not a file.').waitFor();
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
     await page.getByRole('button', { name: 'Clear folder' }).click();
-    assert.equal(await page.getByText('No project folder').count(), 1);
+    assert.equal(await page.getByText('No folder').count(), 1);
     console.log('Electron project tests passed');
   } finally { await app.close(); await fs.rm(root, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });
