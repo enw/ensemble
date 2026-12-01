@@ -59,6 +59,48 @@ The walking skeleton is built and the prototype has moved past it. [README.md](R
 
 Two things have grown beyond the original brief. A **project** is now the unit of work: it owns a conversation, a folder and a list of briefs. And each project has places for **standing documents** (data model, design system, architecture, glossary), which are empty placeholders while we decide how they get written.
 
+## Direction: every brief traces to a person
+
+**Status:** Agreed direction, 2026-11-30. Nothing in this section is built yet; v1 comes first.
+
+Ensemble today starts at a requested change and ends at a tested diff. Nothing asks who the change is for, or whether it made a difference. The direction is to stretch the same three panels over the whole loop, from understanding users to learning what worked, without making briefs heavier.
+
+> Every brief traces to a person and an observable difference, and the project remembers what was learned.
+
+| Stage | Today | Direction |
+|---|---|---|
+| **Understand** | Nothing | A project starts from who it serves and what they are trying to do, kept in a **Users and jobs** document, with an **Evidence** document for quotes, observations and numbers. |
+| **Decide** | The PM asks about scope | The PM asks about impact first: who has this problem, what they do today, what would be different. It challenges solution-first requests and proposes the smallest change that would test the idea. |
+| **Define** | A brief says what changes, what stays the same and how to check it | The same brief plus one line: **for whom, and what should be different.** Briefs stay a flat list with no steps or statuses. |
+| **Build** | The Engineer proposes, checks and applies | Unchanged. |
+| **Learn** | Nothing | After a change is applied, the project asks whether it made the difference. The answer goes in a project-level **Learnings** log, which the PM reads before writing the next brief. |
+
+### Decided
+
+1. **The PM needs a stated user.** It does not write a brief until it can say who the change is for. This is a requirement, not a nudge.
+2. **User-facing documents sit alongside the existing ones.** Users and jobs, Evidence and Learnings join Data model, Design system, Architecture and Glossary; they do not replace them.
+3. **"Did it work?" is answered in three ways, in this order of arrival:** by the user's own judgement; by synthetic testing, meaning a scripted run of the user's task against the built change to see whether the stated difference shows up; and eventually by usage data.
+
+### What should make it work
+
+- A brief with nobody behind it cannot be written, so the question gets asked every time.
+- Evidence and learnings sit beside the briefs in Workspace, so a project with nothing behind its briefs looks bare.
+- A project's first line is the difference it is trying to make, not its feature list.
+
+### First steps, after v1
+
+1. Add "for whom, and what should be different" to the PM's prompt and to the brief, and have the PM hold back a brief until it has a user.
+2. Give Users and jobs and Evidence real content.
+3. Ask "did it work?" after Apply and keep the Learnings log.
+4. Add a synthetic test of the user's task to the Engineer's checks.
+
+### Still open
+
+- Who writes the user-facing documents: the user, the PM from the conversation, or both.
+- What a synthetic test is concretely for each project shape, and where it runs.
+- Where usage data would come from in a local-only tool.
+- What happens to an existing brief with no stated user.
+
 ## First useful workflow: from chat to approved brief
 
 Once the workspace is usable, replace the scripted exchange with a PM that can clarify a real request. Then add the Engineer handoff. Across those two increments, the app needs:
@@ -85,4 +127,4 @@ Try it on a few real changes, including one straightforward request and one wher
 1. **First trial:** Start with one feature in an existing local repo, rather than generate a new app. Which repo and change will give us an honest test of scope clarification?
 2. **Implementation lane:** Where should the Engineer’s changes land for review? Default proposal: an isolated local worktree so it can’t overwrite the user’s in-progress edits.
 3. **Workspace layout:** Start with repositionable panels inside one window, or is free-floating placement central to what the skeleton should test?
-4. **Project documents:** Who writes a project's standing documents: the user, the PM, or are they derived from the folder? And are data model, design system, architecture and glossary the right set?
+4. **Project documents:** Who writes a project's standing documents: the user, the PM, or are they derived from the folder? The set is settled as the current four plus the user-facing ones in [Direction](#direction-every-brief-traces-to-a-person).
