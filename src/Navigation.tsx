@@ -1,28 +1,77 @@
-import { FileText } from "lucide-react";
-import type { Conversation } from "./conversations";
+import { useState } from "react";
+import { FileText, Plus, Trash2 } from "lucide-react";
+import { maxTitle, projectTitle, type Conversation } from "./conversations";
 
-/** The list of projects, each with its briefs nested beneath it. */
-export function Navigation({ conversations, activeId, onSelect, onOpenBrief }: {
+/** The list of projects, each with its briefs nested beneath it. Projects are added, renamed and deleted here. */
+export function Navigation({ conversations, activeId, onSelect, onOpenBrief, onAdd, onRename, onDelete }: {
   conversations: Conversation[];
   activeId: string;
   onSelect: (id: string) => void;
   onOpenBrief: (projectId: string, briefId: string) => void;
+  /** Adds a project, opens it and returns its id. */
+  onAdd: () => string;
+  onRename: (id: string, title: string) => void;
+  onDelete: (id: string) => void;
 }) {
+  const [renaming, setRenaming] = useState<{ id: string; title: string }>();
+  /** Keep the typed name if it is usable; otherwise the project keeps the name it had. */
+  function finishRenaming() {
+    const title = renaming && projectTitle(renaming.title);
+    if (renaming && title) onRename(renaming.id, title);
+    setRenaming(undefined);
+  }
   return (
     <aside className="navigation" aria-label="Navigation">
       <nav className="nav-section conversations" aria-label="Projects">
-        <div className="section-label">RECENT</div>
+        <div className="section-label">
+          <span>PROJECTS</span>
+          <button type="button" className="project-add" aria-label="Add project" title="Add project" onClick={() => setRenaming({ id: onAdd(), title: "" })}>
+            <Plus size={14} aria-hidden="true" />
+          </button>
+        </div>
         {conversations.map((conversation) => (
           <div key={conversation.id}>
-            <button
-              type="button"
-              className="conversation-choice"
-              aria-current={conversation.id === activeId ? "page" : undefined}
-              onClick={() => onSelect(conversation.id)}
-            >
-              <span className="conversation-dot" aria-hidden="true" />
-              <span>{conversation.title}</span>
-            </button>
+            <div className="project-row">
+              {renaming?.id === conversation.id ? (
+                <input
+                  className="project-rename"
+                  aria-label="Project name"
+                  autoFocus
+                  maxLength={maxTitle}
+                  placeholder={conversation.title}
+                  value={renaming.title}
+                  onFocus={(event) => event.target.select()}
+                  onChange={(event) => setRenaming({ id: conversation.id, title: event.target.value })}
+                  onBlur={finishRenaming}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") finishRenaming();
+                    if (event.key === "Escape") setRenaming(undefined);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="conversation-choice"
+                  aria-current={conversation.id === activeId ? "page" : undefined}
+                  title={conversation.id === activeId ? "Rename this project" : undefined}
+                  onClick={() => conversation.id === activeId ? setRenaming({ id: conversation.id, title: conversation.title }) : onSelect(conversation.id)}
+                >
+                  <span className="conversation-dot" aria-hidden="true" />
+                  <span>{conversation.title}</span>
+                </button>
+              )}
+              {/* The project's name is in the tooltip, not the label, so a project is still the only button called by its name. */}
+              <button
+                type="button"
+                className="project-delete"
+                aria-label="Delete project"
+                title={conversations.length < 2 ? "The last project cannot be deleted" : conversation.busy ? "Wait for the PM to finish" : `Delete ${conversation.title}`}
+                disabled={conversations.length < 2 || conversation.busy}
+                onClick={() => onDelete(conversation.id)}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            </div>
             {conversation.briefs.length > 0 && <ul className="project-briefs" aria-label={`${conversation.title} briefs`}>
               {conversation.briefs.map((brief) => <li key={brief.id}>
                 <button

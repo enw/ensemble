@@ -9,7 +9,7 @@ import "./style.css";
 import { Workspace } from "./Workspace";
 import { Navigation } from "./Navigation";
 import { Markdown } from "./Markdown";
-import { pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
+import { newProject, pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
 import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
 
 type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
@@ -36,6 +36,7 @@ function Chat({
   onStartFresh,
   onChooseFolder,
   onClearFolder,
+  pmBusy,
 }: {
   conversation: Conversation;
   onDraftChange: (draft: string) => void;
@@ -45,6 +46,8 @@ function Chat({
   onStartFresh: () => void;
   onChooseFolder: () => void;
   onClearFolder: () => void;
+  /** The local PM answers one request at a time, across every project. */
+  pmBusy: boolean;
 }) {
   const timeline = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -80,9 +83,9 @@ function Chat({
         </div>
         {conversation.project && <button type="button" className="folder-clear" aria-label="Clear folder" title="Clear folder" onClick={onClearFolder}><X size={13} aria-hidden="true" /></button>}
         <span className="status">
-          <span /> {conversation.id === "live" ? "Local Ollama · qwen3.5:4b" : "Scripted sample"}
+          <span /> {conversation.sample ? "Scripted sample" : "Local Ollama · qwen3.5:4b"}
         </span>
-        {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
+        {!conversation.sample && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
         {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
       </div>
       <div className="chat-body">
@@ -111,7 +114,7 @@ function Chat({
               <div className="message-content">
                 <div className="message-heading">
                   <strong>{message.role === "you" ? "You" : "PM"}</strong>
-                  {message.role === "pm" && <span>{conversation.id === "live" ? "Local model" : "Scripted reply"}</span>}
+                  {message.role === "pm" && <span>{conversation.sample ? "Scripted reply" : "Local model"}</span>}
                 </div>
                 <Markdown text={message.text} />
                 {message.briefId && (
@@ -145,7 +148,7 @@ function Chat({
               <span>Start with an idea, big or small</span>
               <button
                 type="submit"
-                disabled={!conversation.draft.trim() || conversation.busy || !!conversation.error}
+                disabled={!conversation.draft.trim() || pmBusy || !!conversation.error}
                 aria-label="Send message"
               >
                 <ArrowUp size={18} />
@@ -186,11 +189,11 @@ function App({ saved }: { saved: SavedWorkspace }) {
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const [dragging, setDragging] = useState(false);
-  const [canvasEpoch, setCanvasEpoch] = useState(0);
+  const [epochs, setEpochs] = useState<Record<string, number>>({});
   const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState>>({});
 
   function invalidateProject(id: string) {
-    if (id === "live") setCanvasEpoch((epoch) => epoch + 1);
+    setEpochs((previous) => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));
     projectOperations.current[id] = (projectOperations.current[id] ?? 0) + 1;
     return projectOperations.current[id];
   }
@@ -229,13 +232,14 @@ function App({ saved }: { saved: SavedWorkspace }) {
     return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); window.removeEventListener("dragend", cancel); window.removeEventListener("blur", cancel); };
   }, []);
 
-  function updateLive(update: (conversation: Conversation) => Conversation) {
-    setConversations((previous) => previous.map((c) => c.id === "live" ? update(c) : c));
+  function updateProject(id: string, update: (conversation: Conversation) => Conversation) {
+    setConversations((previous) => previous.map((c) => c.id === id ? update(c) : c));
   }
 
-  async function requestLive(messages: Message[], briefs: Brief[]) {
+  async function requestLive(id: string, messages: Message[], briefs: Brief[]) {
     if (inFlight.current) return;
     inFlight.current = true;
+    const updateLive = (update: (conversation: Conversation) => Conversation) => updateProject(id, update);
     updateLive((c) => ({ ...c, busy: true, error: undefined }));
     // Keep complete recent turns only, and include prior brief content in the model's context.
     const turns = messages.slice(-19).map((message) => {
@@ -257,19 +261,20 @@ function App({ saved }: { saved: SavedWorkspace }) {
 
   function sendMessage() {
     const text = active.draft.trim();
-    if (!text || active.busy || active.error) return;
+    if (!text || inFlight.current || active.busy || active.error) return;
     const messages: Message[] = [...active.messages, { id: active.messages.length, role: "you", text }];
-    if (active.id === "live") {
-      updateLive((c) => ({ ...c, draft: "", messages }));
-      void requestLive(messages, active.briefs);
+    if (!active.sample) {
+      updateActive((c) => ({ ...c, draft: "", messages }));
+      void requestLive(active.id, messages, active.briefs);
     } else {
       updateActive((c) => ({ ...c, draft: "", messages: [...messages, { id: messages.length, role: "pm", text: scriptedReply, briefId: c.briefs[0].id }] }));
     }
   }
 
   const shownBrief = active.briefs.find((brief) => brief.id === active.selectedBriefId);
-  // Engineer progress belongs to one brief, folder and live session; changing any of them starts clean.
-  const engineerKey = `${shownBrief?.id}:${active.project?.path ?? ""}:${canvasEpoch}`;
+  const canvasEpoch = epochs[active.id] ?? 0;
+  // Engineer progress belongs to one project's brief, folder and session; changing any of them starts clean.
+  const engineerKey = `${active.id}:${shownBrief?.id}:${active.project?.path ?? ""}:${canvasEpoch}`;
 
   return (
     <>
@@ -282,6 +287,22 @@ function App({ saved }: { saved: SavedWorkspace }) {
             conversations={conversations}
             activeId={activeId}
             onSelect={setActiveId}
+            onAdd={() => {
+              const project = newProject();
+              setConversations((previous) => [...previous, project]);
+              setActiveId(project.id);
+              return project.id;
+            }}
+            onRename={(id, title) => updateProject(id, (c) => ({ ...c, title }))}
+            onDelete={(id) => {
+              const index = conversations.findIndex((c) => c.id === id);
+              const project = conversations[index];
+              if (!project || project.busy || conversations.length < 2) return;
+              if (!window.confirm(`Delete “${project.title}”? Its conversation and briefs will be removed. Files in its folder are not touched.`)) return;
+              invalidateProject(id);
+              if (id === activeId) setActiveId((conversations[index + 1] ?? conversations[index - 1]).id);
+              setConversations((previous) => previous.filter((c) => c.id !== id));
+            }}
             onOpenBrief={(projectId, briefId) => {
               setActiveId(projectId);
               setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId, openDocument: undefined } : c));
@@ -295,15 +316,16 @@ function App({ saved }: { saved: SavedWorkspace }) {
               updateActive((conversation) => ({ ...conversation, draft }))
             }
             onSend={sendMessage}
-            onRetry={() => void requestLive(active.messages, active.briefs)}
+            onRetry={() => void requestLive(active.id, active.messages, active.briefs)}
+            pmBusy={conversations.some((c) => c.busy)}
             onChooseFolder={() => void selectProject(active.id)}
             onClearFolder={() => { invalidateProject(active.id); updateActive((c) => ({ ...c, project: undefined, projectError: undefined })); }}
             onStartFresh={() => {
-              if (inFlight.current) return;
+              if (active.busy) return;
               if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
-                  !window.confirm("Start fresh? This will clear the live conversation, brief, draft and folder.")) return;
-              invalidateProject("live");
-              updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
+                  !window.confirm("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
+              invalidateProject(active.id);
+              updateActive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
             }}
             onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id, openDocument: undefined }))}
           />
@@ -317,7 +339,7 @@ function App({ saved }: { saved: SavedWorkspace }) {
             onShowBriefs={() => updateActive((conversation) => ({ ...conversation, selectedBriefId: null, openDocument: undefined }))}
             openDocument={active.openDocument}
             onOpenDocument={(openDocument) => updateActive((conversation) => ({ ...conversation, openDocument }))}
-            folder={active.id === "live" ? active.project : undefined}
+            folder={active.sample ? undefined : active.project}
             engineer={engineerStates[engineerKey]}
             onEngineer={(state) => setEngineerStates((previous) => ({ ...previous, [engineerKey]: state }))}
           />

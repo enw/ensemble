@@ -9,6 +9,8 @@ export type Message = {
 export type Conversation = {
   id: string;
   title: string;
+  /** A built-in scripted example. Every other project talks to the local PM. */
+  sample?: boolean;
   messages: Message[];
   draft: string;
   selectedBriefId: string | null;
@@ -39,6 +41,7 @@ const initialConversations: Conversation[] = [
   {
     id: "bookmarks",
     title: "Bookmark sorting",
+    sample: true,
     messages: [],
     draft: "",
     selectedBriefId: null,
@@ -55,6 +58,7 @@ const initialConversations: Conversation[] = [
   {
     id: "notes",
     title: "Notes search",
+    sample: true,
     messages: [],
     draft: "",
     selectedBriefId: null,
@@ -72,6 +76,14 @@ const initialConversations: Conversation[] = [
 
 const fresh: SavedWorkspace = { conversations: initialConversations, activeId: initialConversations[0].id };
 
+export const maxTitle = 80;
+const maxProjects = 200;
+
+/** A new, empty project that talks to the local PM. */
+export const newProject = (): Conversation => ({ id: `project-${crypto.randomUUID()}`, title: "Untitled project", messages: [], draft: "", selectedBriefId: null, briefs: [] });
+/** The name a project gets from what was typed, or nothing when that is not a usable name. */
+export const projectTitle = (typed: string) => typed.replace(/\s+/g, " ").trim().slice(0, maxTitle);
+
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isMessage = (value: unknown): value is Message => isRecord(value) && typeof value.id === "number" && (value.role === "you" || value.role === "pm") &&
@@ -83,28 +95,38 @@ const isProject = (value: unknown): value is Project => isRecord(value) && typeo
 /** What to write to disk: the workspace without anything that only makes sense while a request is running. */
 export function snapshot({ conversations, activeId }: SavedWorkspace) {
   return {
-    version: 1, activeId,
-    conversations: conversations.map(({ id, messages, draft, selectedBriefId, briefs, project }) => ({ id, messages, draft, selectedBriefId, briefs: briefs.filter((brief) => brief.live), project })),
+    version: 2, activeId,
+    conversations: conversations.map(({ id, title, messages, draft, selectedBriefId, briefs, project }) => ({ id, title, messages, draft, selectedBriefId, briefs: briefs.filter((brief) => brief.live), project })),
   };
 }
 
-/** Rebuild the workspace from a saved value. Anything unreadable falls back to a fresh workspace or project. */
+/** One saved project, or nothing when it cannot be trusted. A sample keeps its built-in briefs; only its name and conversation are saved. */
+function restoreProject(found: Record<string, unknown>): Conversation | undefined {
+  const initial = initialConversations.find((conversation) => conversation.id === found.id);
+  const title = typeof found.title === "string" ? projectTitle(found.title) : initial?.title;
+  if (typeof found.id !== "string" || !found.id || found.id.length > 100 || !title || !Array.isArray(found.messages) || !found.messages.every(isMessage) ||
+      typeof found.draft !== "string" || !Array.isArray(found.briefs) || !found.briefs.every(isLiveBrief)) return undefined;
+  const briefs = initial?.sample ? initial.briefs : found.briefs;
+  const messages = found.messages;
+  return {
+    id: found.id, title, sample: initial?.sample, messages, draft: found.draft, briefs,
+    selectedBriefId: briefs.some((brief) => brief.id === found.selectedBriefId) ? found.selectedBriefId as string : null,
+    project: isProject(found.project) ? found.project : undefined,
+    // A request that was still running when the app closed can be retried.
+    error: !initial?.sample && messages[messages.length - 1]?.role === "you" ? pmFailure : undefined,
+  };
+}
+
+/** Rebuild the workspace from a saved value. Anything unreadable falls back to a fresh workspace or is left out. */
 export function restore(value: unknown): SavedWorkspace {
-  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.conversations)) return fresh;
-  const saved = value.conversations.filter(isRecord);
-  const conversations = initialConversations.map((initial): Conversation => {
-    const found = saved.find((conversation) => conversation.id === initial.id);
-    if (!found || !Array.isArray(found.messages) || !found.messages.every(isMessage) || typeof found.draft !== "string" ||
-        !Array.isArray(found.briefs) || !found.briefs.every(isLiveBrief)) return initial;
-    const briefs = initial.id === "live" ? found.briefs : initial.briefs;
-    const messages = found.messages;
-    return {
-      ...initial, messages, draft: found.draft, briefs,
-      selectedBriefId: briefs.some((brief) => brief.id === found.selectedBriefId) ? found.selectedBriefId as string : null,
-      project: isProject(found.project) ? found.project : undefined,
-      // A request that was still running when the app closed can be retried.
-      error: initial.id === "live" && messages[messages.length - 1]?.role === "you" ? pmFailure : undefined,
-    };
-  });
-  return { conversations, activeId: conversations.some((conversation) => conversation.id === value.activeId) ? value.activeId as string : fresh.activeId };
+  if (!isRecord(value) || (value.version !== 1 && value.version !== 2) || !Array.isArray(value.conversations)) return fresh;
+  const restored = new Map<string, Conversation>();
+  for (const found of value.conversations.filter(isRecord).slice(0, maxProjects)) {
+    const project = restoreProject(found);
+    if (project && !restored.has(project.id)) restored.set(project.id, project);
+  }
+  // Version 1 always had the three built-in projects; from version 2 the saved list is the whole list, so deletions stick.
+  const conversations = value.version === 1 ? initialConversations.map((initial) => restored.get(initial.id) ?? initial) : [...restored.values()];
+  if (conversations.length === 0) return fresh;
+  return { conversations, activeId: conversations.some((conversation) => conversation.id === value.activeId) ? value.activeId as string : conversations[0].id };
 }

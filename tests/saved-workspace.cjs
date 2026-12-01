@@ -84,6 +84,35 @@ const { launch } = require('./launch.cjs');
     assert.equal(await page.getByText('Please add sorting').count(), 0);
     await page.getByRole('button', { name: 'Notes search' }).click();
     await page.getByText('First note', { exact: true }).waitFor();
+    // Added, renamed and deleted projects are still so after a restart.
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('textbox', { name: 'Project name' }).fill('Reading list');
+    await page.getByRole('textbox', { name: 'Project name' }).press('Enter');
+    await message.fill('Unsent reading draft');
+    await page.getByRole('button', { name: 'Notes search' }).click();
+    await page.getByRole('button', { name: 'Notes search' }).click();
+    await page.getByRole('textbox', { name: 'Project name' }).fill('Notes finder');
+    await page.getByRole('textbox', { name: 'Project name' }).press('Enter');
+    await page.evaluate(() => { window.confirm = () => true; });
+    await page.locator('.project-row', { hasText: 'Bookmark sorting' }).getByRole('button', { name: 'Delete project' }).click();
+    await saved((text) => text.includes('Notes finder') && text.includes('Unsent reading draft') && !text.includes('bookmarks'));
+    await app.close();
+
+    ({ app, page, message } = await open());
+    assert.deepEqual(await page.locator('.conversation-choice').allTextContents(), ['Live PM', 'Notes finder', 'Reading list']);
+    assert.equal(await page.locator('[data-panel="Chat"] .panel-controls span').textContent(), 'Project - Notes finder');
+    await page.getByText('First note', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('list', { name: 'Notes finder briefs' }).getByRole('button', { name: 'Brief: Search notes' }).count(), 1);
+    await page.getByRole('button', { name: 'Reading list' }).click();
+    assert.equal(await message.inputValue(), 'Unsent reading draft');
+    assert.equal(await page.getByText('Local Ollama · qwen3.5:4b').count(), 1);
+    await app.close();
+
+    // A workspace saved before projects could be added or deleted still opens with its three projects.
+    fs.writeFileSync(stateFile, JSON.stringify({ version: 1, activeId: 'notes', conversations: [{ id: 'notes', messages: [{ id: 0, role: 'you', text: 'Older note' }], draft: '', selectedBriefId: null, briefs: [] }] }));
+    ({ app, page, message } = await open());
+    assert.deepEqual(await page.locator('.conversation-choice').allTextContents(), ['Live PM', 'Bookmark sorting', 'Notes search']);
+    await page.getByText('Older note', { exact: true }).waitFor();
     await app.close();
 
     // An unreadable file starts a fresh workspace instead of failing to open.

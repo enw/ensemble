@@ -42,16 +42,26 @@ The window has three panels: **Navigation**, the open **Project** and **Workspac
 
 ### Projects
 
-Navigation lists three projects.
+Navigation lists your projects. It starts with three.
 
 | Project | What it is |
 |---|---|
-| **Live PM** | The real thing. Replies come from your local model and are based only on the conversation. |
+| **Live PM**, and every project you add | The real thing. Replies come from your local model and are based only on the conversation. |
 | **Bookmark sorting**, **Notes search** | Scripted samples for exploring the workspace without Ollama. Their replies do not reflect what you type. |
 
 Each project keeps its own messages, unsent draft, briefs, open brief and folder. Switching projects never loses any of it, and it is all [restored at the next launch](#saved-on-your-machine).
 
-**Start fresh** clears the Live PM conversation, its briefs and its folder, after confirmation.
+| Action | How |
+|---|---|
+| Add a project | **+** beside PROJECTS, then type its name |
+| Rename a project | Select the open project's name; Return keeps the new name, Escape discards it |
+| Delete a project | The bin that appears when you point at a project; it asks first |
+
+Deleting a project removes its conversation and briefs from Ensemble. Files in its folder are never touched. The last remaining project cannot be deleted.
+
+The local PM answers one request at a time, so sending waits while another project's request is running.
+
+**Start fresh** clears a project's conversation, briefs and folder, after confirmation.
 
 ### Chat
 
@@ -86,7 +96,7 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 
 | When | What is read | Where it goes |
 |---|---|---|
-| You send a message to Live PM | The conversation | Local Ollama at `127.0.0.1:11434` |
+| You send a message to the PM | The conversation | Local Ollama at `127.0.0.1:11434` |
 | You choose a folder | Nothing; the path is validated | Nowhere |
 | You confirm an Engineer run | The brief and the committed target files | Local Ollama, then offline Docker containers |
 | You confirm **Apply change** | The tested replacement | One file in your folder |
@@ -99,7 +109,7 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 
 ### Saved on your machine
 
-The workspace is saved automatically and restored at launch: each project's messages, unsent draft, Live PM briefs, open brief and folder, and which project was open.
+The workspace is saved automatically and restored at launch: the list of projects and their names, each project's messages, unsent draft, PM-written briefs, open brief and folder, and which project was open.
 
 - It lives in one plain JSON file, `workspace.json`, in the app's user data directory, readable only by your user account. It is not encrypted and never leaves the machine.
 - A saved folder that no longer exists at the next launch is dropped.
@@ -110,7 +120,7 @@ The workspace is saved automatically and restored at launch: each project's mess
 
 > **Experimental and narrow.** This is not a general implementation or approval workflow, and not a validator for untrusted repositories. Review the project and its scripts before consenting to a run.
 
-Open a Live PM brief, choose a folder, and select **Implement this**. After you confirm, the Engineer:
+Open a brief the PM wrote, choose a folder, and select **Implement this**. After you confirm, the Engineer:
 
 1. Takes a snapshot of the folder's **committed HEAD**. Uncommitted edits are ignored and your repository is not modified.
 2. Scans the brief and those files for anything that looks like a secret, and stops before any model request if it finds one.
@@ -210,7 +220,7 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code l
 |---|---|
 | Live PM shows an error and **Retry** | Ollama is not running, or `qwen3.5:4b` is not installed. Check with `ollama list`. |
 | **Implement this** is disabled | The project has no folder yet. |
-| No **Implement this** at all | The open brief is a scripted sample. Only Live PM briefs can be implemented. |
+| No **Implement this** at all | The open brief is a scripted sample. Only briefs written by the local PM can be implemented. |
 | The run fails with a message instead of results | The folder fits neither lane, something in it looks like a secret, or Docker or the required image is missing. Images are never pulled for you. |
 | The Ensemble lane refuses to run | There are uncommitted changes to build configuration or tooling, or the check image is stale. Commit, then run `npm run prepare:renderer`. |
 | **Apply change** is refused | The project changed since the run. Review it and run the Engineer again. |

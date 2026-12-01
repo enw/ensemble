@@ -142,6 +142,55 @@ const path = require('node:path');
     const timeline = page.getByLabel('Conversation messages');
     assert.equal(await timeline.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight < 2), true);
     assert.ok(await page.getByRole('button', { name: 'Send message' }).isVisible());
+    // Projects are added, renamed and deleted in Navigation.
+    const projects = page.getByRole('navigation', { name: 'Projects' });
+    const chatTitle = page.locator('[data-panel="Chat"] .panel-controls span');
+    const names = () => projects.locator('.conversation-choice').allTextContents();
+    assert.equal(await projects.getByText('PROJECTS', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('RECENT').count(), 0);
+    await projects.getByRole('button', { name: 'Add project' }).click();
+    const rename = projects.getByRole('textbox', { name: 'Project name' });
+    assert.equal(await rename.evaluate((input) => input === document.activeElement), true);
+    await rename.fill('  Reading   list  ');
+    await rename.press('Enter');
+    assert.deepEqual(await names(), ['Live PM', 'Bookmark sorting', 'Notes search', 'Reading list']);
+    assert.equal(await chatTitle.textContent(), 'Project - Reading list');
+    // A new project talks to the local PM and starts empty.
+    assert.equal(await page.getByText('Local Ollama · qwen3.5:4b').count(), 1);
+    assert.equal(await message.inputValue(), '');
+    assert.equal(await page.getByText('Space for the details').count(), 1);
+    // Clicking the open project's name renames it; Escape or an empty name keeps the old one.
+    await projects.getByRole('button', { name: 'Reading list' }).click();
+    assert.equal(await rename.inputValue(), 'Reading list');
+    await rename.fill('Discarded');
+    await rename.press('Escape');
+    await projects.getByRole('button', { name: 'Reading list' }).click();
+    await rename.fill('   ');
+    await rename.press('Enter');
+    assert.equal(await chatTitle.textContent(), 'Project - Reading list');
+    await projects.getByRole('button', { name: 'Reading list' }).click();
+    await rename.fill('Books');
+    await page.getByLabel('Your message').click();
+    assert.equal(await chatTitle.textContent(), 'Project - Books');
+    // Clicking another project only opens it.
+    await projects.getByRole('button', { name: 'Notes search' }).click();
+    assert.equal(await rename.count(), 0);
+    assert.equal(await chatTitle.textContent(), 'Project - Notes search');
+    // Deleting asks first, then removes the project and opens a neighbour.
+    const remove = (name) => projects.locator('.project-row', { hasText: name }).getByRole('button', { name: 'Delete project' });
+    await page.evaluate(() => { window.confirm = (text) => { window.asked = text; return false; }; });
+    await projects.locator('.project-row', { hasText: 'Notes search' }).hover();
+    await remove('Notes search').click();
+    assert.match(await page.evaluate(() => window.asked), /Delete “Notes search”\?/);
+    assert.equal((await names()).length, 4);
+    await page.evaluate(() => { window.confirm = () => true; });
+    await remove('Notes search').click();
+    assert.deepEqual(await names(), ['Live PM', 'Bookmark sorting', 'Books']);
+    assert.equal(await chatTitle.textContent(), 'Project - Books');
+    assert.equal(await page.getByRole('list', { name: 'Notes search briefs' }).count(), 0);
+    for (const name of ['Books', 'Bookmark sorting']) await remove(name).click();
+    assert.deepEqual(await names(), ['Live PM']);
+    assert.equal(await remove('Live PM').isDisabled(), true);
     console.log('Electron smoke passed');
   } finally {
     await app.close();
