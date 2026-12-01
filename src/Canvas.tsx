@@ -67,7 +67,7 @@ export function Canvas({ brief, folder, engineer: state = {}, onEngineer }: { br
       <p className="copy-brief"><button type="button" onClick={() => void copy()}>Copy brief</button> <span aria-live="polite">{copied?.brief === brief ? copied.note : ""}</span></p>
       {brief.live && <section aria-label="Engineer">
         <h4>Engineer</h4>
-        {!folder && <p>Choose an active project folder to implement this.</p>}
+        {!folder && <p>Choose a folder to implement this.</p>}
         {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => onEngineer?.({ targetPath: event.target.value })}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
         <button type="button" disabled={!folder || state.busy} onClick={() => void implement()}>Implement this</button>
         {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}

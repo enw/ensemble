@@ -26,7 +26,7 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText(folder, { exact: true }).waitFor();
     assert.equal(await page.locator('.project-bar strong').textContent(), 'project <safe>');
-    assert.equal(await page.getByRole('group', { name: 'Active project' }).count(), 1);
+    assert.equal(await page.getByRole('group', { name: 'Folder' }).count(), 1);
     await page.getByLabel('Your message').fill('Draft remains');
     await page.getByRole('button', { name: /My workspace/ }).click();
     await page.getByRole('button', { name: 'Sample proposal: Search notes', exact: true }).click();
@@ -56,7 +56,7 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Replace folder' }).click();
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
-    assert.equal(await page.getByText('No project folder').count(), 1);
+    assert.equal(await page.getByText('No folder').count(), 1);
     await queue(file);
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText('Please choose one existing folder, not a file.').waitFor();
@@ -76,7 +76,7 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Start fresh' }).click();
     await app.evaluate((_electron, folder) => globalThis.resolveDialog({ canceled: false, filePaths: [folder] }), folder);
     await page.waitForTimeout(100);
-    assert.equal(await page.getByText('No project folder').count(), 1);
+    assert.equal(await page.getByText('No folder').count(), 1);
     const textDrag = await page.evaluate(() => {
       const data = new DataTransfer(); data.setData('text/plain', 'synthetic text');
       return ['dragenter', 'dragover', 'dragleave', 'drop'].map((type) => {
@@ -109,7 +109,7 @@ const path = require('node:path');
     await page.getByText('Please choose one existing folder, not a file.').waitFor();
     assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
     await page.getByRole('button', { name: 'Clear folder' }).click();
-    assert.equal(await page.getByText('No project folder').count(), 1);
+    assert.equal(await page.getByText('No folder').count(), 1);
     console.log('Electron project tests passed');
   } finally { await app.close(); await fs.rm(root, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

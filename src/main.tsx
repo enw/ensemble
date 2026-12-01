@@ -139,8 +139,8 @@ function Chat({
           {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
         </div>
       </header>
-      <div className="project-bar" role="group" aria-label="Active project">
-        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No project folder"}</strong>
+      <div className="project-bar" role="group" aria-label="Folder">
+        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
           {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
         </div>
         <button type="button" onClick={onChooseFolder}>{conversation.project ? "Replace folder" : "Choose folder"}</button>

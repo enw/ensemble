@@ -95,7 +95,7 @@ const path = require('node:path');
     await app.evaluate(() => globalThis.finishEngineer({ commit: 'old-session', replacement: 'old session result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } }));
     await page.waitForTimeout(100);
     assert.equal(await page.getByText('old session result').count(), 0);
-    await page.getByText('No project folder').waitFor();
+    await page.getByText('No folder').waitFor();
     await page.getByRole('button', { name: 'Notes search' }).click();
     await page.getByLabel('Your message').fill('sample');
     await page.getByRole('button', { name: 'Send message' }).click();

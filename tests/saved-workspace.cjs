@@ -73,7 +73,7 @@ const { launch } = require('./launch.cjs');
     await app.evaluate((_, reply) => globalThis.answer(reply), { ...brief, text: 'Second draft' });
     await page.getByText('Second draft', { exact: true }).waitFor();
     // A saved folder that no longer exists is dropped.
-    await page.getByText('No project folder').waitFor();
+    await page.getByText('No folder').waitFor();
     // Start fresh clears what is saved for Live PM and leaves the other projects alone.
     await page.evaluate(() => { window.confirm = () => true; });
     await page.getByRole('button', { name: 'Start fresh' }).click();

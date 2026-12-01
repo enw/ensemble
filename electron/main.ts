@@ -76,17 +76,17 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
   engineerBusy = true;
   try {
     const current = await directory(folder);
-    if (current.path !== folder) throw new Error('Project folder has changed.');
+    if (current.path !== folder) throw new Error('The folder has changed.');
     const planned = await plan(current.path, targetPath, app.getAppPath()).catch(() => { throw new Error('Invalid engineer request.'); });
     const { target, disclosure } = planned;
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Engineer run',
-      message: 'Run Engineer on this project?', detail: `Project: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nTarget: ${target}\n\n${disclosure}`,
+      message: 'Run Engineer on this folder?', detail: `Folder: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nTarget: ${target}\n\n${disclosure}`,
       buttons: ['Cancel', 'Run Engineer'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (result.response !== 1) return null;
     const confirmed = await directory(folder);
-    if (confirmed.path !== folder) throw new Error('Project folder has changed.');
+    if (confirmed.path !== folder) throw new Error('The folder has changed.');
     receipts.delete(event.sender);
     const root = await rootIdentity(folder);
     const candidate = await run(planned, brief);
@@ -109,7 +109,7 @@ ipcMain.handle('engineer:apply', async (event, token: unknown) => {
   try {
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Apply change', message: 'Apply the reviewed change?',
-      detail: `Project: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, entry.receipt.targetPath)}\n\nOnly this file will be replaced. Nothing will be staged or committed.`,
+      detail: `Folder: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, entry.receipt.targetPath)}\n\nOnly this file will be replaced. Nothing will be staged or committed.`,
       buttons: ['Cancel', 'Apply change'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (result.response !== 1) return { applied: false };
