@@ -40,7 +40,7 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | `electron/workspace-state.ts` | Reads and atomically writes the saved workspace file |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
 | `src/` | React renderer; `main.tsx` owns conversation state, `conversations.ts` defines it and what is saved and restored, `Workspace.tsx` owns layout |
-| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window |
+| `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png` is the README's picture of the app |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
 ## Invariants
@@ -71,5 +71,5 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 - Validate untrusted values (IPC payloads, model output) by exact key set and bounded size, and reject rather than coerce.
 - Keep files under 500 lines. `src/main.tsx` is close; split by responsibility before adding much to it.
 - Every model request goes through `electron/local-model.ts`. Callers pass their own response size cap and validate the reply's shape themselves.
-- Update README.md when user-visible behavior, limits or disclosures change; its consent and data-flow statements must stay true.
+- Update README.md when user-visible behavior, limits or disclosures change; its consent and data-flow statements must stay true. Retake `assets/screenshot.png` when the window's look changes noticeably, and update the status table in PRODUCT.md when a capability lands.
 - Conventional commit subjects that state the user-visible outcome, e.g. `feat: apply a tested change to the selected project`.

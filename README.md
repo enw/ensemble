@@ -1,51 +1,143 @@
+<p align="center"><img src="assets/icon.png" width="96" alt="Ensemble icon"></p>
+
 # Ensemble
 
-A local Electron workspace for shaping an idea into a scope. **Live PM** uses the locally installed Ollama model `qwen3.5:4b` at `127.0.0.1:11434`; its draft is based only on the conversation, not repository inspection. An experimental Engineer can propose and check a replacement after native confirmation, subject to the restrictions below. The other two conversations are explicitly scripted samples and do not reflect your request. Conversation and layout state last only for the current session.
+**Settle the scope before code gets written.** Ensemble is a local desktop workspace where you talk a rough idea through with a PM, get back a short brief you can read in one glance, and optionally hand that brief to an Engineer that proposes, checks and applies a one-file change.
 
-## Run
+Everything runs on your machine: a local Ollama model, local Docker, local files. There are no accounts, no API keys and no remote calls.
 
-Requires Node.js, npm, a running local Ollama, and the installed `qwen3.5:4b` model. Install dependencies and launch:
+![Ensemble with a project open: Navigation on the left, Chat in the centre, and a brief in Workspace on the right](assets/screenshot.png)
+
+> **This is a proof of concept.** The PM is real. The Engineer is a deliberately narrow experiment that works on two project shapes only. See [PRODUCT.md](PRODUCT.md) for what it is trying to learn.
+
+## Contents
+
+- [Quick start](#quick-start)
+- [A two-minute tour](#a-two-minute-tour)
+- [What goes where](#what-goes-where)
+- [The Engineer](#the-engineer)
+- [Develop and test](#develop-and-test)
+- [Troubleshooting](#troubleshooting)
+- [Further reading](#further-reading)
+
+## Quick start
+
+You need Node.js, npm, a running local [Ollama](https://ollama.com), and the `qwen3.5:4b` model installed in it.
 
 ```sh
 npm install
 npm start
 ```
 
-Live PM is selected initially. Press Return or the send button to send a request and receive a targeted question or a draft brief; Return with Shift or another modifier does not send; open any draft revision in Workspace and continue chatting. Use **Start fresh** to clear the Live PM conversation and draft after confirmation. If the local model fails, check Ollama and the model, then use **Retry**. Input is limited to 4,000 characters; only the most recent 19 messages are sent. Requests have a two-minute deadline, bounded output, and one request at a time. The app uses a fixed numeric loopback HTTP endpoint without proxy or redirect support; it has no provider configuration.
+No Ollama yet? The app still launches, and the two sample projects work without it.
 
-Each project can have its own folder: choose a folder with **Choose folder**, or drop exactly one folder anywhere in the window. Its name and path appear in Chat, truncated when needed with the full text available by hovering or selecting it; use **Replace folder** or **Clear folder** to change it. A canceled choice leaves the current folder unchanged. **Start fresh** also clears the Live PM folder. Folder selection only validates the directory; it does not itself read its contents, and neither the name nor path is added to model requests. A confirmed Engineer run reads the committed candidate files as described below. The folder is remembered with its conversation; one that no longer exists at the next launch is dropped.
+## A two-minute tour
 
-The workspace is saved automatically and restored at the next launch: each conversation's messages, unsent draft, Live PM briefs, open brief and folder, and which conversation was open. It is kept in one plain JSON file, `workspace.json`, in the app's user data directory, readable only by your user account; it is not encrypted and never leaves the machine. **Start fresh** removes the Live PM conversation from it. Engineer runs, results and Apply receipts are not saved, so run Engineer again after a restart. A PM request interrupted by closing the app can be retried.
+The window has three panels: **Navigation**, **Chat** and **Workspace**.
 
-Select **Bookmark sorting** or **Notes search** to try scripted replies. Each project's briefs are listed beneath it in Navigation: the two sample briefs can be explored without Ollama, and every Live PM draft appears under Live PM as it is written. Selecting a brief opens its project with that brief in Workspace. Workspace has a **Briefs** tab listing the project's briefs, where one opens from the list and **All briefs** returns to it, and a tab for each project document (Data model, Design system, Architecture and Glossary); the document tabs are placeholders with no content yet. **Copy brief** under any brief in Workspace puts its text on the system clipboard; nothing else reads or writes the clipboard. **Start fresh** removes the Live PM briefs. Switch conversations to retain each one's messages, draft, folder and selected brief. Engineer progress and results for a brief also survive leaving it and coming back, until its folder changes or you start fresh. Use panel arrow buttons to move areas, drag dividers or use their arrow keys to resize, and **Reset layout** to restore the original layout.
+1. **Ask for something.** *Live PM* is selected at launch. Describe a change and press Return. The PM replies with either one targeted question or a draft brief.
+2. **Open the brief.** Select **Open brief** on the reply. It appears in Workspace beside the conversation, stating what changes, what stays the same, and how to check it.
+3. **Keep talking.** Each revision the PM writes is kept. They are listed under the project in Navigation and in the Workspace **Briefs** tab.
+4. **Take the brief somewhere.** **Copy brief** puts its text on the clipboard, ready for any coding agent. Or pick a folder and try the built-in [Engineer](#the-engineer).
 
-## Check
+### Projects
 
-```sh
-npm run typecheck
-npm run build
-npm run test:smoke
-npm run test:project
-npm run test:live
-npm run test:engineer
-npm run test:renderer-lane
-```
+Navigation lists three projects.
 
-`test:renderer-lane` runs the self-repository lane against committed HEAD with a mocked model response and real Docker; it needs the prepared renderer image described below.
+| Project | What it is |
+|---|---|
+| **Live PM** | The real thing. Replies come from your local model and are based only on the conversation. |
+| **Bookmark sorting**, **Notes search** | Scripted samples for exploring the workspace without Ollama. Their replies do not reflect what you type. |
 
-## Renderer validation preparation
+Each project keeps its own messages, unsent draft, briefs, open brief and folder. Switching projects never loses any of it, and it is all [restored at the next launch](#saved-on-your-machine).
 
-For the opt-in, self-repository renderer checker, run `npm run prepare:renderer` on a machine with a local Docker daemon and the already-cached `mcr.microsoft.com/playwright:v1.65.1-noble` image. Preparation downloads locked public npm dependencies, with lifecycle scripts and the Electron binary download disabled. It sends only package manifests, the Dockerfile and the trusted smoke harness in a temporary build context, never application source. Docker is configured not to pull the base image. Re-run preparation after changing either manifest, the Dockerfile, preparation script or smoke harness; these determine the image tag. The checker does not download dependencies or images.
+**Start fresh** clears the Live PM conversation, its briefs and its folder, after confirmation.
 
-For the self-repository lane, launch Ensemble from its repository root, select that same root as the folder, open a Live PM brief, choose a renderer target and select **Implement this**. The native confirmation describes the disclosure. The brief and committed target file are sent to local Ollama; a disposable committed snapshot is built and smoke tested offline. Only the listed renderer files are editable. All required Electron modules and renderer tooling must be committed; trusted build configuration and tooling in the running checkout must match HEAD byte-for-byte. Therefore the lane cannot run until these new files are committed, and it does not test uncommitted source changes. Prepare the image again if its metadata inputs change. Build and browser smoke run in separate offline, non-root containers, each copying the read-only snapshot into temporary storage. The smoke exercises the scripted Bookmark sorting conversation and continuity, not Electron integration, live models or feature-specific behavior. This is not a general untrusted-repository validator.
+### Chat
 
-## Experimental Engineer
+| Action | How |
+|---|---|
+| Send | Return, or the send button |
+| New line | Shift+Return |
+| Try again after a model failure | **Retry** |
 
-Open a Live PM brief, choose a folder, and select **Implement this**. A native confirmation identifies the folder, target and brief and asks for consent before the run. For the self-repository lane, see above. For the separate three-file lane below, the brief and committed `src/index.js` and `test/index.js` are sent to local Ollama and the project's build and test scripts execute in Docker. Review the project and scripts before consenting. The PM itself does not inspect the repository.
+A message can be up to 4,000 characters. Only the most recent 19 messages are sent to the model, one request at a time, with a two-minute deadline.
 
-Outside the self-repository lane, the Engineer accepts only a committed repository root containing exactly three regular tracked files: `package.json`, `src/index.js`, and `test/index.js`. The package must have no dependency or workspace fields and must define build and test scripts. It uses the committed snapshot, not uncommitted edits, and proposes a replacement for `src/index.js` without modifying the original repository. Docker checks use read-only input and separate disposable non-root workspaces; the test runs only if the build passes. Results, a unified diff and the full proposed replacement appear in Workspace. Only after both checks pass, **Apply change** asks for separate native confirmation identifying the project and file; it replaces only `src/index.js` with the tested bytes, without staging or committing. Cancellation is retryable. A changed HEAD, staged or working source, replaced project or unsafe source path prevents applying; run Engineer again after reviewing the project. Receipts are session-only, window-bound and single-use. Checks and an atomic same-directory rename reduce risk but cannot prevent all races with concurrent external changes; avoid editing the project during Apply. A running local Docker daemon and the already-present `node:26-bookworm-slim` image are required; the app does not pull the image. This is a narrow experiment, not a general implementation or approval workflow.
+### Workspace
 
-To try the narrow workflow, create a disposable synthetic repository (the three files below are the only tracked files):
+- **Briefs** lists the project's briefs. Open one from the list; **← All briefs** returns to it.
+- **Data model**, **Design system**, **Architecture** and **Glossary** are places for a project's standing documents. They are placeholders with no content yet.
+
+### A project's folder
+
+Select **Choose folder**, or drop exactly one folder anywhere in the window. **Replace folder** and **Clear folder** change it. Cancelling the chooser leaves the current folder as it was.
+
+Choosing a folder only validates that it is a directory. Its contents are not read, and neither its name nor its path is ever sent to the PM. Only a confirmed Engineer run reads files from it.
+
+### Layout
+
+Move a panel with the arrow buttons in its header. Resize by dragging a divider, or focus it and use the arrow keys. **Reset layout** restores the original arrangement and is disabled until something has changed. Rearranging panels never disturbs the conversation, draft or open brief. The layout itself is not saved between launches.
+
+## What goes where
+
+Ensemble asks before anything consequential happens, and tells you what will be disclosed.
+
+| When | What is read | Where it goes |
+|---|---|---|
+| You send a message to Live PM | The conversation | Local Ollama at `127.0.0.1:11434` |
+| You choose a folder | Nothing; the path is validated | Nowhere |
+| You confirm an Engineer run | The brief and the committed target files | Local Ollama, then offline Docker containers |
+| You confirm **Apply change** | The tested replacement | One file in your folder |
+| You select **Copy brief** | That brief's text | The system clipboard |
+
+- **The model endpoint is fixed.** A numeric loopback address, model `qwen3.5:4b`, no proxy or redirect support, and no provider configuration.
+- **Consent is native and specific.** Engineer runs and Apply each show their own operating-system dialog naming the folder, the target file and the brief.
+- **The clipboard is write-only.** Copy brief is the only thing that touches it; nothing reads it.
+- **The interface is sandboxed.** It has no direct access to files, processes or the network, and reaches the operating system only through a few narrow, validated requests.
+
+### Saved on your machine
+
+The workspace is saved automatically and restored at launch: each project's messages, unsent draft, Live PM briefs, open brief and folder, and which project was open.
+
+- It lives in one plain JSON file, `workspace.json`, in the app's user data directory, readable only by your user account. It is not encrypted and never leaves the machine.
+- A saved folder that no longer exists at the next launch is dropped.
+- A PM request interrupted by closing the app can be retried.
+- **Not saved:** Engineer runs, results and Apply receipts. Run the Engineer again after a restart.
+
+## The Engineer
+
+> **Experimental and narrow.** This is not a general implementation or approval workflow, and not a validator for untrusted repositories. Review the project and its scripts before consenting to a run.
+
+Open a Live PM brief, choose a folder, and select **Implement this**. After you confirm, the Engineer:
+
+1. Takes a snapshot of the folder's **committed HEAD**. Uncommitted edits are ignored and your repository is not modified.
+2. Scans the brief and those files for anything that looks like a secret, and stops before any model request if it finds one.
+3. Sends the brief and the committed target files to the local model, which proposes a replacement for **one file**.
+4. Runs the build, then the tests if the build passed, in disposable Docker containers that are offline, non-root, read-only and resource-bounded. Images are never pulled.
+5. Shows the results, a unified diff and the full proposed file in Workspace.
+
+Progress and results stay with their brief if you switch projects and come back, until the folder changes or you start fresh.
+
+If both checks pass, **Apply change** asks for separate confirmation, then replaces that one file with exactly the tested bytes. It does not stage or commit.
+
+Apply refuses when HEAD has moved, the target file has staged or working changes, the folder was replaced, or the path is unsafe. Run the Engineer again after reviewing the project. Receipts are single-use, tied to the window and gone at restart. The write is an atomic rename, which reduces but cannot remove the risk of racing an external change, so avoid editing the project during Apply.
+
+The Engineer accepts two project shapes, called lanes.
+
+### Lane 1: a three-file Node project
+
+| Requirement | Detail |
+|---|---|
+| Tracked files | Exactly `package.json`, `src/index.js` and `test/index.js`, at a committed repository root |
+| `package.json` | Defines `build` and `test` scripts; no dependency or workspace fields |
+| Editable file | `src/index.js` |
+| Sent to the model | The brief, `src/index.js` and `test/index.js` |
+| Needs | A running Docker daemon and the already-present `node:26-bookworm-slim` image |
+
+<details>
+<summary><strong>Try it with a disposable example</strong></summary>
+
+Create a synthetic repository whose test fails:
 
 ```sh
 example_dir=$(mktemp -d "${TMPDIR:-/tmp}/ensemble-example.XXXXXXXX")
@@ -60,8 +152,70 @@ git add package.json src/index.js test/index.js
 git -c user.name=Example -c user.email=example@example.invalid commit -m 'Synthetic example'
 ```
 
-The existing test initially fails. Select the printed project path in Ensemble and ask Live PM: “Change the exported function in src/index.js to return 'Hello, world' so the existing test passes.” Open its brief, review it and use **Implement this**. This example has no dependencies; the local model and Docker image requirements above still apply.
+Choose the printed path as the Live PM folder and ask:
 
-`test:engineer` uses synthetic fixtures and a mocked model response; its Docker checks require the same local daemon and image.
+> Change the exported function in src/index.js to return 'Hello, world' so the existing test passes.
 
-The scripted smoke test launches Electron and exercises the sample workflow. The project test uses synthetic temporary folders and a mocked native chooser. The live IPC test substitutes a deterministic in-memory model inside the test Electron process: it does not contact or change Ollama. Every Electron test runs with its own temporary user data directory, so tests never read or overwrite your saved workspace. Neither test needs credentials or private data.
+Open the brief, review it, and select **Implement this**.
+
+</details>
+
+### Lane 2: Ensemble itself
+
+Ensemble can propose changes to its own interface. Launch it from its repository root and choose that same root as the folder. A **Target file** menu appears with the editable renderer files:
+
+`src/main.tsx` · `src/Canvas.tsx` · `src/Workspace.tsx` · `src/Navigation.tsx` · `src/style.css`
+
+The brief and the committed target file go to the local model. A disposable committed snapshot is then built and smoke tested in a browser, each in its own offline container.
+
+Prepare the check image once:
+
+```sh
+npm run prepare:renderer
+```
+
+This needs a local Docker daemon and the already-cached `mcr.microsoft.com/playwright:v1.65.1-noble` image. Preparation downloads the locked public npm dependencies with lifecycle scripts and the Electron binary download disabled. Its build context holds only the package manifests, the Dockerfile and the smoke harness, never application source. Checks themselves download nothing.
+
+Things to know:
+
+- **Commit first.** The lane sees only commits. Build configuration and tooling in the checkout must match HEAD byte-for-byte, so it will not run with uncommitted changes to those files, and it never tests uncommitted source.
+- **Re-run preparation** after changing `package.json`, `package-lock.json` or anything in `scripts/`. Those files determine the image tag.
+- **The smoke test is general, not feature-specific.** It exercises the scripted Bookmark sorting conversation and its continuity. It does not cover Electron integration, the live model or the change you asked for.
+- **Rebuild to see an applied change.** A running app does not hot reload; run `npm start` again.
+
+## Develop and test
+
+```sh
+npm run typecheck           # renderer and main-process TypeScript
+npm run build               # typecheck, bundle the renderer, compile the main process
+npm run test:smoke          # the scripted workspace flow in real Electron
+npm run test:project        # folder choose and drop, then the saved workspace across restarts
+npm run test:live           # the local model adapter, then Live PM with an in-memory model
+npm run test:engineer       # the Engineer pipeline, both lanes, Apply, IPC and UI
+npm run test:renderer-lane  # the Ensemble lane against real Docker
+```
+
+- No test contacts Ollama, needs credentials or uses private data. Model replies are substituted in-process.
+- Every Electron test runs with its own temporary user data directory, so tests never read or overwrite your saved workspace.
+- `test:engineer` needs the local Docker daemon and the `node:26-bookworm-slim` image.
+- `test:renderer-lane` reads committed HEAD, so commit first, and needs the prepared image.
+
+Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code layout, the invariants that must not be relaxed, and the traps.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| Live PM shows an error and **Retry** | Ollama is not running, or `qwen3.5:4b` is not installed. Check with `ollama list`. |
+| **Implement this** is disabled | The project has no folder yet. |
+| No **Implement this** at all | The open brief is a scripted sample. Only Live PM briefs can be implemented. |
+| The run fails with a message instead of results | The folder fits neither lane, something in it looks like a secret, or Docker or the required image is missing. Images are never pulled for you. |
+| The Ensemble lane refuses to run | There are uncommitted changes to build configuration or tooling, or the check image is stale. Commit, then run `npm run prepare:renderer`. |
+| **Apply change** is refused | The project changed since the run. Review it and run the Engineer again. |
+| An applied change is not visible | The app does not hot reload. Run `npm start` again. |
+
+## Further reading
+
+- [PRODUCT.md](PRODUCT.md): the job Ensemble is for, and how we will know it is worth building further.
+- [AGENTS.md](AGENTS.md): the guide for working on the code.
+- [SLICES.md](SLICES.md): the original walking-skeleton plan, kept for history.

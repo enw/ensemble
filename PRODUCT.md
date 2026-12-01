@@ -1,6 +1,6 @@
 # Ensemble — Product brief
 
-**Status:** Draft for review · 2026-11-27
+**Status:** Draft for review · 2026-11-27. The intent below is unchanged; [Where the prototype is today](#where-the-prototype-is-today) records how far the code has got.
 
 ## The job
 
@@ -38,9 +38,26 @@ Build the desktop workspace before building the software-delivery workflow. The 
 | **Chat** | Talk to the PM | Send a message and get a clearly labeled scripted reply |
 | **Workspace** | Keep the thing you’re reviewing visible beside the conversation | Open a sample scope brief from the PM’s reply |
 
-**One test drive:** Launch Ensemble, choose a conversation, send a message, open the brief in Workspace, then reposition the areas without losing the conversation or the brief. Suggested starting layout: Navigation left, Chat center, Canvas right. Start with dockable, resizable panels in one window; free-floating areas are an open design choice, not a requirement for the skeleton.
+**One test drive:** Launch Ensemble, choose a conversation, send a message, open the brief in Workspace, then reposition the areas without losing the conversation or the brief. Suggested starting layout: Navigation left, Chat center, Workspace right. Start with dockable, resizable panels in one window; free-floating areas are an open design choice, not a requirement for the skeleton.
 
 No model credentials, repo access, real approvals, or Engineer runs are needed for this pass. It tests whether the three areas work together, not whether the PM is good at clarifying scope.
+
+## Where the prototype is today
+
+The walking skeleton is built and the prototype has moved past it. [README.md](README.md) describes exactly what it does; this is how that compares with the intent above.
+
+| Intended | Today |
+|---|---|
+| PM clarifies scope in chat and writes a brief | **Working.** A local model asks one targeted question or drafts a brief, and revises it as you talk. |
+| PM reads the repo before asking | **Not yet.** The PM sees the conversation only. A project's folder is never sent to it. |
+| Brief says what changes, what stays the same, and how we'll know | **Working.** Every revision is kept and listed under its project. |
+| **Approve & build** tied to a revision | **Partly.** There is no approval of a brief as such; a native confirmation before each Engineer run names the folder, file and brief. |
+| One full-stack Engineer | **Narrow experiment.** It proposes a one-file change for two project shapes, checks it offline in containers, and applies it only after a second confirmation. |
+| Changes land somewhere safe to review | **Working, differently.** The Engineer works from committed HEAD and shows a diff; Apply writes one unstaged file and refuses if the project has moved. |
+| Status, stop, and a PM-written handoff | **Not yet.** Results show what ran and whether it passed, but a run cannot be stopped and the PM does not report on it. |
+| Local history survives reopening the app | **Working.** Each project's conversation, briefs and folder are saved locally. Engineer results are not. |
+
+Two things have grown beyond the original brief. A **project** is now the unit of work: it owns a conversation, a folder and a list of briefs. And each project has places for **standing documents** (data model, design system, architecture, glossary), which are empty placeholders while we decide how they get written.
 
 ## First useful workflow: from chat to approved brief
 
@@ -68,3 +85,4 @@ Try it on a few real changes, including one straightforward request and one wher
 1. **First trial:** Start with one feature in an existing local repo, rather than generate a new app. Which repo and change will give us an honest test of scope clarification?
 2. **Implementation lane:** Where should the Engineer’s changes land for review? Default proposal: an isolated local worktree so it can’t overwrite the user’s in-progress edits.
 3. **Workspace layout:** Start with repositionable panels inside one window, or is free-floating placement central to what the skeleton should test?
+4. **Project documents:** Who writes a project's standing documents: the user, the PM, or are they derived from the folder? And are data model, design system, architecture and glossary the right set?
