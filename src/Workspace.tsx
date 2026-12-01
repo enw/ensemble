@@ -110,7 +110,18 @@ export function Workspace({
   return (
     <div className="workspace-shell">
       <div className="layout-toolbar" aria-label="Layout controls">
-        <span>Layout</span>
+        <span className="brand">
+          {/* The Trio mark from assets/icon.svg, redrawn here because the renderer cannot load files outside src. */}
+          <svg className="brand-mark" viewBox="100 100 824 824" aria-hidden="true">
+            <rect x="100" y="100" width="824" height="824" rx="186" fill="#405c48" />
+            <g style={{ isolation: "isolate" }}>
+              <circle cx="512" cy="420" r="172" fill="#f3f1e8" opacity=".92" style={{ mixBlendMode: "screen" }} />
+              <circle cx="408" cy="600" r="172" fill="#8fb39b" opacity=".92" style={{ mixBlendMode: "screen" }} />
+              <circle cx="616" cy="600" r="172" fill="#d6b06a" opacity=".92" style={{ mixBlendMode: "screen" }} />
+            </g>
+          </svg>
+          ensemble
+        </span>
         <button
           type="button"
           disabled={unchanged}

@@ -19,8 +19,9 @@ button:focus-visible, textarea:focus-visible { outline: 3px solid #8fa79a; outli
 .chat-header { gap: 8px; flex-wrap: wrap; }
 .timeline { overflow-wrap: anywhere; }
 .navigation { background: #f1f2ed; border-right: 1px solid #e1e4dc; padding: 27px 15px 18px; display: flex; flex-direction: column; }
-.brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; font-size: 18px; font-weight: 680; letter-spacing: -.7px; }
-.brand-mark { width: 30px; height: 30px; display: grid; place-items: center; color: #fff; background: #526b5a; border-radius: 9px; }
+.brand { display: flex; align-items: center; gap: 7px; color: #292d29; font-size: 15px; font-weight: 680; letter-spacing: -.5px; }
+.brand-mark { width: 22px; height: 22px; }
+.navigation > .nav-section:first-child { margin-top: 0; }
 .profile-avatar { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: #dce5d9; color: #47604d; font-size: 12px; font-weight: 700; }
 .nav-footer strong { display: block; font-size: 12px; font-weight: 650; }
 .nav-footer small { display: block; margin-top: 3px; font-size: 10px; color: #727b70; }

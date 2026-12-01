@@ -1,4 +1,4 @@
-import { FileText, Layers2, MessageSquare } from "lucide-react";
+import { FileText, MessageSquare } from "lucide-react";
 import type { Conversation } from "./conversations";
 
 /** The list of projects, each with its briefs nested beneath it. */
@@ -10,12 +10,6 @@ export function Navigation({ conversations, activeId, onSelect, onOpenBrief }: {
 }) {
   return (
     <aside className="navigation" aria-label="Navigation">
-      <div className="brand">
-        <span className="brand-mark">
-          <Layers2 size={18} strokeWidth={2.2} />
-        </span>
-        <span>ensemble</span>
-      </div>
       <div className="nav-section">
         <div className="section-label">WORKSPACE</div>
         <div className="nav-item active">
