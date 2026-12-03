@@ -4,7 +4,7 @@ import { useCommands, type Reversal } from "./commands";
 import { projectDocuments, type Brief, type Folder, type ProjectDocument } from "./projects";
 
 type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
-export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; applyToken?: string };
+export type EngineerResult = { commit: string; replacement: string; diff: string; lint?: Check; build: Check; test: Check; attempts?: number; applyToken?: string };
 /** One brief's Engineer progress. Owned by the app so it survives leaving the brief and coming back. */
 export type EngineerState = { targetPath?: string; busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean };
 
@@ -37,7 +37,8 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
       const result = await window.localEngineer.run({ folder: folder.path, brief: briefText(brief), targetPath });
       setState(result ? { result } : {});
     } catch (error) {
-      setState({ error: error instanceof Error ? error.message : "Engineer could not complete the request." });
+      // What went wrong, without the wrapper Electron puts around an error from the main process.
+      setState({ error: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "") : "Engineer could not complete the request." });
     }
   }
 
@@ -67,7 +68,7 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
     ...briefs.map((item) => ({ id: `workspace.brief:${item.id}`, group: "Workspace", title: `Open brief: ${item.title}`, hidden: true, run: () => onOpenBrief?.(item.id) })),
     { id: "brief.copy", group: "Brief", title: brief ? `Copy brief: ${brief.title}` : "Copy brief", hidden: !brief, disabled: !brief, run: () => void copy() },
     { id: "brief.delete", group: "Brief", title: "Delete brief", hidden: true, disabled: (!brief || brief.sample), run: () => brief && onDeleteBrief?.(brief.id) },
-    { id: "engineer.implement", group: "Engineer", title: brief ? `Implement this: ${brief.title}` : "Implement this", hidden: (!brief || brief.sample), disabled: (!brief || brief.sample) || !folder || state.busy, run: () => void implement() },
+    { id: "engineer.implement", group: "Engineer", title: brief ? `Implement this: ${brief.title}` : "Implement this", hidden: (!brief || brief.sample), disabled: (!brief || brief.sample) || !folder?.targets.length || state.busy, run: () => void implement() },
     { id: "engineer.apply", group: "Engineer", title: "Apply change", hidden: !canApply, disabled: !canApply || state.busy, run: () => void apply() },
   ]);
 
@@ -94,14 +95,17 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
       {!brief.sample && <section aria-label="Engineer">
         <h4>Engineer</h4>
         {!folder && <p>Choose a folder to implement this.</p>}
+        {folder && folder.targets.length === 0 && <p>The Engineer cannot work in this folder yet. It needs a committed Node project with no dependencies, a test script, and a source file directly inside src.</p>}
         {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => { const target = event.target.value; execute({ id: "engineer.target", group: "Engineer", title: `Target file: ${target}`, run: () => onEngineer?.({ targetPath: target }) }); }}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
-        <button type="button" className="btn primary" disabled={!folder || state.busy} onClick={() => run("engineer.implement")}>Implement this</button>
+        <button type="button" className="btn primary" disabled={!folder?.targets.length || state.busy} onClick={() => run("engineer.implement")}>Implement this</button>
         {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>
-          <p role="status">{state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
+          <p role="status">{state.result.lint?.status === "failed" ? "Lint failed" : state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
           <p>Base commit: {state.result.commit}. {state.applied ? `Change applied to ${targetPath}; nothing was staged or committed. Restart the app to see changes.` : "Original project files were not modified."}</p>
           {state.result.applyToken && !state.applied && <button type="button" className="btn primary" disabled={state.busy} onClick={() => run("engineer.apply")}>Apply change</button>}
+          {(state.result.attempts ?? 1) > 1 && <p>The Engineer took {state.result.attempts} attempts: each failed check was sent back to the model. This is the last one.</p>}
+          {state.result.lint && <><h4>Lint: {state.result.lint.status}</h4><pre>{state.result.lint.output}</pre></>}
           <h4>Build: {state.result.build.status}</h4><pre>{state.result.build.output}</pre>
           <h4>Test: {state.result.test.status}</h4><pre>{state.result.test.output}</pre>
           <h4>Proposed diff: {targetPath}</h4><pre className="replacement">{state.result.diff}</pre>

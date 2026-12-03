@@ -25,6 +25,11 @@ const { launch } = require('./launch.cjs');
     return { app, page, message: page.getByLabel('Your message') };
   };
   const saved = async (test) => { for (let i = 0; i < 50 && !(fs.existsSync(stateFile) && test(fs.readFileSync(stateFile, 'utf8'))); i++) await new Promise((resolve) => setTimeout(resolve, 100)); assert.ok(test(fs.readFileSync(stateFile, 'utf8'))); };
+  // The model is asked a moment after the window shows the PM thinking, once the folder's committed files have been looked at.
+  const answer = async (app, reply) => {
+    for (let i = 0; i < 100 && !(await app.evaluate(() => typeof globalThis.answer === 'function')); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    await app.evaluate((_, value) => { const resolve = globalThis.answer; globalThis.answer = undefined; resolve(value); }, reply);
+  };
   const brief = { kind: 'brief', text: 'Draft ready', title: 'Sorting', changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting', userReplies: ['Sort by title', 'Sort by date', 'Keep it as it is'] };
   try {
     let { app, page, message } = await open();
@@ -33,7 +38,7 @@ const { launch } = require('./launch.cjs');
     await message.fill('Please add sorting');
     await message.press('Enter');
     await page.getByText('Local PM is thinking…').waitFor();
-    await app.evaluate((_, reply) => globalThis.answer(reply), brief);
+    await answer(app, brief);
     await page.getByRole('button', { name: 'Open brief' }).click();
     await message.fill('Unsent live draft');
     await page.getByRole('button', { name: 'Notes search' }).click();
@@ -70,7 +75,7 @@ const { launch } = require('./launch.cjs');
     await page.getByText('Also reverse order', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.getByText('Local PM is thinking…').waitFor();
-    await app.evaluate((_, reply) => globalThis.answer(reply), { ...brief, text: 'Second draft' });
+    await answer(app, { ...brief, text: 'Second draft' });
     await page.getByText('Second draft', { exact: true }).waitFor();
     // A saved folder that no longer exists is dropped.
     await page.getByText('No folder').waitFor();

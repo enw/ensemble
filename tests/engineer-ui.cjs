@@ -16,6 +16,11 @@ const path = require('node:path');
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
       dialog.showMessageBox = async () => ({ response: 1 });
     }, folder);
+    // A run starts a moment after the window shows it, once the folder's committed files have been listed; finish the one that has.
+    const finish = async (result) => {
+      for (let i = 0; i < 100 && !(await app.evaluate(() => typeof globalThis.finishEngineer === 'function')); i++) await page.waitForTimeout(50);
+      await app.evaluate((_, value) => { const resolve = globalThis.finishEngineer; globalThis.finishEngineer = undefined; resolve(value); }, result);
+    };
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText(folder, { exact: true }).waitFor();
     await page.getByLabel('Your message').fill('Add a button');
@@ -24,10 +29,14 @@ const path = require('node:path');
     const run = page.getByRole('button', { name: 'Implement this' });
     await run.click();
     await page.getByText('Building candidate…').waitFor();
+    // The run starts a moment after the window shows it, once the folder's committed files have been listed.
+    for (let i = 0; i < 100 && !(await app.evaluate(() => globalThis.engineerArgs)); i++) await page.waitForTimeout(50);
     const args = await app.evaluate(() => globalThis.engineerArgs);
     assert.equal(args[0], folder); assert.match(args[1], /Add a button/);
-    await app.evaluate(() => globalThis.finishEngineer({ commit: 'abc', replacement: 'proposed code', diff: 'synthetic diff', build: { status: 'failed', exitCode: 1, output: 'build output' }, test: { status: 'not_run', exitCode: null, output: '' } }));
+    await finish({ commit: 'abc', replacement: 'proposed code', diff: 'synthetic diff', attempts: 2, lint: { status: 'passed', exitCode: 0, output: 'lint output' }, build: { status: 'failed', exitCode: 1, output: 'build output' }, test: { status: 'not_run', exitCode: null, output: '' } });
     await page.getByText('Build failed', { exact: true }).waitFor();
+    await page.getByText('The Engineer took 2 attempts').waitFor();
+    await page.getByRole('heading', { name: 'Lint: passed' }).waitFor();
     await page.getByText('proposed code', { exact: true }).waitFor();
     await page.getByText('synthetic diff', { exact: true }).waitFor();
     // Leaving the conversation and coming back keeps the result, including one that finished while away.
@@ -40,19 +49,19 @@ const path = require('node:path');
     await run.click();
     await page.getByText('Building candidate…').waitFor();
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
-    await app.evaluate(() => globalThis.finishEngineer({ commit: 'away', replacement: 'finished while away', diff: 'away diff', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: '' } }));
+    await finish({ commit: 'away', replacement: 'finished while away', diff: 'away diff', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: '' } });
     await page.getByRole('button', { name: 'Live PM' }).click();
     await page.getByText('finished while away', { exact: true }).waitFor();
     await run.click();
     await page.getByText('Building candidate…').waitFor();
     await page.getByRole('button', { name: 'Clear folder' }).click();
-    await app.evaluate(() => globalThis.finishEngineer({ commit: 'stale', replacement: 'stale code', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: 'test output' } }));
+    await finish({ commit: 'stale', replacement: 'stale code', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: 'test output' } });
     await page.waitForTimeout(100);
     assert.equal(await page.getByText('stale code').count(), 0);
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await run.click();
     await page.getByText('Building candidate…').waitFor();
-    await app.evaluate(() => globalThis.finishEngineer({ commit: 'def', replacement: 'second code', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: 'test output' } }));
+    await finish({ commit: 'def', replacement: 'second code', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'failed', exitCode: 1, output: 'test output' } });
     await page.getByText('Test failed', { exact: true }).waitFor();
     // A newer brief must not inherit an older run's eventual result.
     await run.click();
@@ -61,7 +70,7 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Send message' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].filter((button) => button.textContent === 'Open brief').length === 2);
     await page.getByRole('button', { name: 'Open brief' }).last().click();
-    await app.evaluate(() => globalThis.finishEngineer({ commit: 'old-brief', replacement: 'old brief result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } }));
+    await finish({ commit: 'old-brief', replacement: 'old brief result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } });
     await page.waitForTimeout(100);
     assert.equal(await page.getByText('old brief result').count(), 0);
 
@@ -85,13 +94,14 @@ const path = require('node:path');
     assert.equal(await page.getByText('Build and test passed').count(), 0);
     await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, folder);
     await page.getByRole('button', { name: 'Replace folder' }).click();
+    await page.getByText(folder, { exact: true }).waitFor();
 
-    // Starting fresh also detaches an in-flight result and clears the selected folder.
+    // Starting fresh also detaches an in-flight result.
     await run.click();
     await page.getByText('Building candidate…').waitFor();
     await page.evaluate(() => { window.confirm = () => true; });
     await page.getByRole('button', { name: 'Start fresh' }).click();
-    await app.evaluate(() => globalThis.finishEngineer({ commit: 'old-session', replacement: 'old session result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } }));
+    await finish({ commit: 'old-session', replacement: 'old session result', build: { status: 'passed', exitCode: 0, output: '' }, test: { status: 'passed', exitCode: 0, output: '' } });
     await page.waitForTimeout(100);
     assert.equal(await page.getByText('old session result').count(), 0);
     // Starting fresh keeps the folder but not the conversation the old run belonged to.

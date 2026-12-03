@@ -7,12 +7,12 @@ import type { Project, Projects } from "./projects";
 /** One brief's Engineer progress, as much of it as matters outside the Workspace panel. */
 export type Run = {
   projectId: string; briefId: string; targetPath?: string; busy?: boolean; error?: string; applied?: boolean;
-  result?: { commit: string; diff: string; build: { status: string }; test: { status: string }; applyToken?: string };
+  result?: { commit: string; diff: string; lint?: { status: string }; build: { status: string }; test: { status: string }; attempts?: number; applyToken?: string };
 };
 export type Item = { id: string; text: string; detail?: string; needsYou?: boolean };
 
 const briefTitle = (project: Project | undefined, briefId: string) => project?.briefs.find((brief) => brief.id === briefId)?.title ?? "a brief";
-const passed = (run: Run) => run.result?.build.status === "passed" && run.result.test.status === "passed";
+const passed = (run: Run) => run.result?.lint?.status !== "failed" && run.result?.build.status === "passed" && run.result.test.status === "passed";
 
 /** What is being worked on now, and what is waiting: on the PM, or on the person at the window. */
 export function activity({ projects }: Projects, runs: Run[]): { working: Item[]; waiting: Item[] } {
@@ -39,7 +39,7 @@ export function activity({ projects }: Projects, runs: Run[]): { working: Item[]
 
 const runSummary = ({ briefId, targetPath, busy, error, applied, result }: Run, full: boolean) => ({
   briefId, targetPath, busy: !!busy, error, applied: !!applied,
-  build: result?.build.status, test: result?.test.status, commit: result?.commit, readyToApply: !!result?.applyToken && !applied,
+  lint: result?.lint?.status, build: result?.build.status, test: result?.test.status, attempts: result?.attempts, commit: result?.commit, readyToApply: !!result?.applyToken && !applied,
   ...(full ? { diff: result?.diff } : {}),
 });
 

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { readState, writeState } from './saved-state';
 import { outsideControl } from './outside-control';
 import { describe, maxUntracked, setUp, setupNeeded } from './setup';
+import { allowFolder, allowedFolders, codeContext } from './pm-context';
 
 const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
 
@@ -123,7 +124,7 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     receipts.delete(event.sender);
     const root = await rootIdentity(folder);
     const candidate = await run(planned, brief);
-    if (candidate.build?.status === 'passed' && candidate.test?.status === 'passed') {
+    if ((!candidate.lint || candidate.lint.status === 'passed') && candidate.build?.status === 'passed' && candidate.test?.status === 'passed') {
       const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement, target, planned.lane.targets);
       const token = randomUUID();
       receipts.set(event.sender, { token, receipt, busy: false });
@@ -159,14 +160,39 @@ ipcMain.handle('clipboard:write', (event, text: unknown) => {
   clipboard.writeText(text);
 });
 
+// Folders the user declined to let the PM read are not asked about again until the next launch.
+const unread = new Set<string>();
+/** What the PM may be told about the folder's code, once the user has agreed to that for this folder. */
+async function contextFor(window: BrowserWindow, folder: string, request: string): Promise<string | undefined> {
+  if (unread.has(folder)) return undefined;
+  const file = path.join(app.getPath('userData'), 'pm-folders.json');
+  if (!(await allowedFolders(file)).includes(folder)) {
+    const result = await dialog.showMessageBox(window, {
+      type: 'question', title: 'Let the PM read this folder', message: 'Let the PM read this folder?',
+      detail: `Folder: ${path.basename(folder)}\nPath: ${folder}\n\nWith each message, Ensemble will send the PM the names of this folder's committed files and the committed lines that match words in your request. They go only to local Ollama on this computer. The folder's own name and path are not sent, and lines that look like secrets are left out.\n\nEnsemble remembers a yes for this folder.`,
+      buttons: ['Not now', 'Let the PM read'], defaultId: 1, cancelId: 0, noLink: true,
+    });
+    if (result.response !== 1) { unread.add(folder); return undefined; }
+    await allowFolder(file, folder);
+  }
+  // A folder that cannot be read just now is no reason to refuse the conversation.
+  return codeContext(folder, request).catch(() => undefined);
+}
+
 let busy = false;
 ipcMain.handle('pm:ask', async (event, payload: unknown) => {
-  authorizedWindow(event);
-  const turns = validateTurns(payload);
+  const window = authorizedWindow(event);
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).sort().join(',') !== 'folder,turns') throw new Error('Invalid conversation history.');
+  const { folder } = payload as { folder: unknown };
+  if (folder !== null && (typeof folder !== 'string' || !approvedFolders.get(event.sender)?.has(folder))) throw new Error('Invalid conversation history.');
+  const turns = validateTurns((payload as { turns: unknown }).turns);
   if (turns[turns.length - 1].role !== 'user') throw new Error('Invalid conversation history.');
   if (busy) throw new Error('A local PM request is already running.');
   busy = true;
-  try { return await askPM(turns); } finally { busy = false; }
+  try {
+    const said = turns.filter((turn) => turn.role === 'user').slice(-2).map((turn) => turn.content).join('\n');
+    return await askPM(turns, undefined, folder === null ? undefined : await contextFor(window, folder, said));
+  } finally { busy = false; }
 });
 
 // Outside control: another agent on this machine operating the window. Each of its requests is put to the window, which answers.

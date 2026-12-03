@@ -13,14 +13,14 @@ npm run typecheck       # renderer and main-process tsconfigs
 npm run build           # typecheck + vite build (dist/) + tsc (dist-electron/)
 npm run test:smoke      # scripted workspace flow in real Electron
 npm run test:project    # the projects module and folder setup in plain Node, folder choose/drop, then saved state across restarts
-npm run test:live       # local model adapter, then Live PM with an in-memory model
+npm run test:live       # local model adapter, file outlines and the PM's code context in plain Node, then Live PM with an in-memory model
 npm run test:engineer   # Engineer run, both lanes, apply, IPC and UI
 npm run test:outside    # the outside-control (MCP) server alone, then an agent operating the window
 npm run test:renderer-lane  # renderer lane against real Docker
 ```
 
 - Tests are plain Node scripts using `node:assert` and `playwright-core`; there is no test runner, linter or formatter. Each `test:*` script rebuilds first because tests import from `dist-electron/` and launch the built app.
-- `test:engineer` needs a local Docker daemon and the already-pulled `node:26-bookworm-slim` image, for `tests/lane-three-file.cjs` only.
+- `test:engineer` needs a local Docker daemon and the already-pulled `node:26-bookworm-slim` image, for `tests/lane-node.cjs` only.
 - `test:renderer-lane` reads committed HEAD of this checkout, so commit first, and needs `npm run prepare:renderer`.
 - Test the Engineer through `plan` and `run` in `electron/engineer/run.ts`. `run` accepts a fake `sandbox` and `model`, and a plan can carry a fake lane; see `tests/engineer-run.cjs`. Do not patch `child_process` or `http` to reach it.
 - Substitute the model with `inMemoryModel` from `electron/local-model.ts`: pass it to `askPM` or `run`, or assign it to the module's `askLocalModel` export inside the Electron process. Only `tests/local-model.cjs` replaces `http.request`, to test the loopback adapter itself.
@@ -35,9 +35,11 @@ npm run test:renderer-lane  # renderer lane against real Docker
 | `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
 | `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard`, `savedState`, `outsideControl` |
 | `electron/pm.ts` | Live PM prompt and strict validation of turns and replies, including the three suggested next messages every reply carries |
-| `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
-| `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |
-| `electron/engineer/lanes/` | What differs per project shape: `three-file.ts` and `renderer.ts` (the self-repository lane) |
+| `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter, an in-memory adapter for tests, and the `secret` pattern for text that must not be sent |
+| `electron/outline.ts` | A source file's top-level functions, classes, constants and types with their lines and exact text ranges, from a tree-sitter parse run as WebAssembly in the main process. JavaScript and TypeScript only |
+| `electron/pm-context.ts` | What the PM is told about a folder's code: committed file names, lines matching the request and outlines of the files those point to, gathered with git and `outline.ts`, never by the model. Also the list of folders the user has let the PM read |
+| `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, then up to three attempts: model request, diff, lint then build then test, with a failed check's output or an unusable reply's error sent back for the next attempt) |
+| `electron/engineer/lanes/` | What differs per project shape: `node.ts` (any dependency-free Node project, built per folder from its committed file names, checked for syntax and with the project's own lint, typecheck, build and test scripts; a target over 80 lines is edited by symbol) and `renderer.ts` (the self-repository lane) |
 | `electron/engineer/sandbox.ts` | The one container policy: offline, non-root, bounded, never pulls |
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
 | `electron/setup.ts` | Setting up a chosen folder: starter files for an empty one, `git init` and a first commit. The only code that writes with git |
@@ -56,7 +58,8 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 - **Renderer stays sandboxed.** `contextIsolation`, `sandbox`, no Node integration, navigation and new windows denied. New OS capabilities go through a narrow `preload.ts` bridge and a handler that calls `authorizedWindow` and validates its payload shape exactly.
 - **Local only.** The model endpoint is the fixed loopback `127.0.0.1:11434` with model `qwen3.5:4b`. No provider configuration, proxies, redirects, credentials or remote calls.
 - **Outside control is off unless the user turns it on.** Turning it on takes a native consent dialog. The server binds `127.0.0.1` only, requires the token on every request, refuses any request with an `Origin` or a foreign `Host`, and validates tool arguments exactly. An outside agent gets no new powers: it reads what the window shows and runs the window's commands, so Engineer runs and Apply still stop at their own consent dialogs. Do not add a tool that reads files, bypasses a command, or answers a consent dialog.
-- **Nothing reaches the model or disk without native consent.** Engineer runs and Apply each have their own confirmation dialog. The project folder's name and path are never sent to the PM.
+- **Nothing reaches the model or disk without native consent.** Engineer runs and Apply each have their own confirmation dialog. The PM is told about a folder's code only after the user agrees for that folder (remembered in `pm-folders.json`, which only the main process writes), and then only from committed HEAD, with secret-looking lines left out. The project folder's name and path are never sent to the PM.
+- **The PM is handed facts; it does not use tools.** The model is small, so `electron/pm-context.ts` decides what to gather and keeps it bounded. Add what the PM should know there, as deterministic code, not as a tool the model calls.
 - **Engineer works from committed HEAD**, never the working tree, in disposable non-root offline containers with `--pull=never`. Apply writes only the tested bytes to one file, refuses stale state, and never stages or commits.
 - **Every project has a git-tracked folder.** A project that talks to the PM cannot send until it has a folder (`needsFolder` in `src/projects.ts`); samples are exempt. A chosen folder without a commit is set up by `electron/setup.ts` only after its own native consent dialog: it never overwrites a file, never runs hooks, commits as "Ensemble" and never pushes. Tests answer that dialog through `launch()`.
 - **State belongs to its project and is saved locally.** The list of projects and each project's name, messages, draft, briefs and folder are written to one JSON file in the user data directory and restored at launch. Engineer results and apply receipts stay session-only. No database, sync or remote storage. Saved content is untrusted when read back: `restore` in `src/projects.ts` validates it, and saved folders are re-checked and re-approved by the main process.
@@ -78,7 +81,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 - **Every action is a command.** A button, shortcut or palette entry runs a `Command` from `src/commands.tsx`; a component offers its commands with `useCommands` and its buttons call `run(id)`. Do not wire an `onClick` straight to a state change. A change to a project is a `Change` value applied by `apply` in `src/projects.ts`, never a state update written in a view. When `apply` returns an inverse the change is undoable, and `reversible` in `main.tsx` turns that into the command's `Reversal`; do not hand-write undo. Commands that reach outside the window (the PM, the Engineer, Apply, the clipboard) return nothing and are not undoable. Mark a command `hidden` when another component already lists the same action in the palette. A command that can be given a value declares `input`, which is how an outside agent supplies a message or a name; ask before a destructive change with `confirmed()`, not `window.confirm`, so an outside agent is not left waiting on a prompt nobody will answer.
 - **Design system: Ledger.** `src/style.css` opens with the color, type and size tokens, each with a light and a dark value. Style with those tokens, never a literal color, and check both themes. Every button uses `.btn`, alone or with `primary`, `quiet`, `danger` or `icon`; do not add another button style. Labels and buttons are monospace; corners are 3 px.
 - Message text is rendered by `src/Markdown.tsx` as React elements. Never put model or user text into the page as HTML.
-- No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image.
+- No state library, router, docking engine or new runtime dependency without discussion. Dependencies are few on purpose and the lockfile feeds the check image. The tree-sitter packages are used only for their `.wasm` files, loaded by `electron/outline.ts`; their native bindings are never built or loaded.
 - Validate untrusted values (IPC payloads, model output) by exact key set and bounded size, and reject rather than coerce.
 - Keep files under 500 lines. `src/main.tsx` is close; split by responsibility before adding much to it.
 - Every model request goes through `electron/local-model.ts`. Callers pass their own response size cap and validate the reply's shape themselves.

@@ -3,18 +3,21 @@ import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises
 import os from 'node:os';
 import path from 'node:path';
 import { committedFile, git } from '../git';
-import { askLocalModel, type LocalModel } from '../local-model';
+import { askLocalModel, secret, type LocalModel } from '../local-model';
 import { rendererLane } from './lanes/renderer';
-import { threeFileLane } from './lanes/three-file';
+import { committedNames, nodeLane } from './lanes/node';
 import { dockerSandbox, notRun, type Check, type Sandbox, type Step } from './sandbox';
 
 export type Snapshot = { root: string; commit: string; files: Map<string, Buffer> };
 /** What a lane asks the model: `input` is sent as one JSON user message. */
 export type LaneRequest = { system: string; schema: object; options: object; input: unknown };
+/** An attempt that did not pass: what the model replied, the file it produced, and the check that failed with the end of its output. A reply that could not be used at all failed the `reply` check and produced no file. */
+export type Failure = { reply: unknown; replacement?: string; check: 'reply' | 'lint' | 'build' | 'test'; output: string };
+class Unusable extends Error { constructor(message: string, readonly reply: unknown) { super(message); } }
 
 /** What differs between supported project shapes. The pipeline and its safety policy live in `run`. */
 export type Lane = {
-  /** Files the Engineer may replace; each must sit directly inside src. */
+  /** Files the Engineer may replace; each must sit directly inside src. Empty when the folder is not a shape the lane supports. */
   targets: readonly string[];
   /** Shown in the consent dialog before anything is read or sent. */
   disclosure(target: string): string;
@@ -28,20 +31,26 @@ export type Lane = {
   maxSource: number;
   /** Snapshot files whose text is sent to the model, target first. */
   disclosed(target: string): string[];
-  request(brief: string, texts: string[]): LaneRequest;
+  /** `texts` are the disclosed files' contents and `files` their names, in the same order. `failure` is the previous attempt, when this one is a retry. */
+  request(brief: string, texts: string[], files: string[], failure?: Failure): LaneRequest | Promise<LaneRequest>;
   /** Turn the model reply into the full replacement, or throw. */
-  applyEdit(source: string, reply: unknown): string;
+  applyEdit(source: string, reply: unknown, target: string): string | Promise<string>;
   tmpfs: string;
+  /** Static checks that run before the build: syntax, and a linter or typechecker where the lane has one. */
+  lint?: Step;
   build: Step;
   test: Step;
 };
 
 export type Plan = { folder: string; target: string; disclosure: string; lane: Lane };
-export type EngineerResult = { commit: string; replacement: string; diff: string; build: Check; test: Check; targetPath: string };
+/** `lint` is there when the lane has static checks. `attempts` counts the model's tries; only the last one is reported. */
+export type EngineerResult = { commit: string; replacement: string; diff: string; lint?: Check; build: Check; test: Check; targetPath: string; attempts: number };
 export type Dependencies = { sandbox: Sandbox; model: LocalModel };
 
 const MAX_FILE = 128 * 1024;
-const secret = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[a-zA-Z0-9]{20,}|AKIA[A-Z0-9]{16})\b|\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*['"][^'"]{8,}['"]/i;
+/** The model's first try, then this many minus one more, each told which check the one before failed and what it printed. */
+const MAX_ATTEMPTS = 3;
+const MAX_FAILURE_OUTPUT = 2000;
 
 function unifiedDiff(original: string, edited: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -78,21 +87,21 @@ async function writeInput(input: string, files: Map<string, Buffer>): Promise<vo
   for (const dir of directories) await chmod(dir, 0o755);
 }
 
-/** Editable targets for a folder: the renderer lane for the running checkout, otherwise the three-file lane. */
+/** The lane for a folder: the renderer lane for the running checkout, otherwise a Node lane built from the folder's committed file names. */
 async function laneFor(folder: string, trustedRoot: string): Promise<Lane> {
   if (!path.isAbsolute(folder) || !path.isAbsolute(trustedRoot)) throw new Error('An absolute project folder is required.');
-  return await realpath(folder) === await realpath(trustedRoot) ? rendererLane : threeFileLane;
+  return await realpath(folder) === await realpath(trustedRoot) ? rendererLane : nodeLane(await committedNames(folder));
 }
 
 export async function targets(folder: string, trustedRoot: string): Promise<readonly string[]> {
   return (await laneFor(folder, trustedRoot)).targets;
 }
 
-/** Decide what a run would touch and disclose, before asking for consent. Reads nothing from the project. */
+/** Decide what a run would touch and disclose, before asking for consent. Reads only the names of the project's committed files. */
 export async function plan(folder: string, target: unknown, trustedRoot: string): Promise<Plan> {
   const lane = await laneFor(folder, trustedRoot);
   if (typeof target !== 'string' || !lane.targets.includes(target)) throw new Error('Invalid target.');
-  return { folder, target, disclosure: lane.disclosure(target), lane };
+  return { folder, target, disclosure: `${lane.disclosure(target)} If a check fails, the end of its output is sent to local Ollama for another attempt, up to ${MAX_ATTEMPTS} in all.`, lane };
 }
 
 /** Propose and check one replacement against committed HEAD in a disposable snapshot. Never modifies the project. */
@@ -107,7 +116,8 @@ export async function run({ folder, target, lane }: Plan, brief: string, depende
     committed = await snapshot(folder, lane);
     image = await lane.verify(committed, sandbox);
   } catch (error) { throw lane.unsupported ? new Error(lane.unsupported) : error; }
-  const texts = lane.disclosed(target).map((file) => committed.files.get(file)!.toString('utf8'));
+  const disclosed = lane.disclosed(target);
+  const texts = disclosed.map((file) => committed.files.get(file)!.toString('utf8'));
   const source = committed.files.get(target)!.toString('utf8');
   if (Buffer.byteLength(source) > lane.maxSource) throw new Error('Source is too large; no model request was made.');
   if (texts.some((text) => secret.test(text))) throw new Error('Apparent secret detected; no model request was made.');
@@ -115,18 +125,50 @@ export async function run({ folder, target, lane }: Plan, brief: string, depende
   try {
     const input = path.join(outer, 'input');
     await writeInput(input, committed.files);
-    const { input: question, ...request } = lane.request(brief, texts);
-    const reply = await model({ ...request, messages: [{ role: 'user', content: JSON.stringify(question) }], maxResponse: 512 * 1024 });
-    const replacement = lane.applyEdit(source, reply);
-    if (!replacement.trim() || replacement.includes('\0') || Buffer.byteLength(replacement) > MAX_FILE) throw new Error('Invalid replacement.');
     const original = path.join(outer, 'original');
     await writeFile(original, source, { flag: 'wx' });
-    await writeFile(path.join(input, target), replacement);
-    const diff = await unifiedDiff(original, path.join(input, target));
-    if (await lane.verify(committed, sandbox) !== image) throw new Error('Trusted inputs changed during the run.');
-    const build = await sandbox.run(input, image, lane.tmpfs, lane.build);
-    const test = build.status === 'passed' ? await sandbox.run(input, image, lane.tmpfs, lane.test) : notRun;
-    return { commit: committed.commit, replacement, diff, build, test, targetPath: target };
+    /** The last replacement that reached the checks. */
+    let checked: string | undefined;
+    /** One try: ask the model, write its replacement over the target in the snapshot, and check it. */
+    const attempt = async (attempts: number, failure?: Failure): Promise<{ result: EngineerResult; reply: unknown }> => {
+      const { input: question, ...request } = await lane.request(brief, texts, disclosed, failure);
+      const reply = await model({ ...request, messages: [{ role: 'user', content: JSON.stringify(question) }], maxResponse: 512 * 1024 });
+      let replacement: string;
+      try {
+        replacement = await lane.applyEdit(source, reply, target);
+        if (typeof replacement !== 'string' || !replacement.trim() || replacement.includes('\0') || Buffer.byteLength(replacement) > MAX_FILE) throw new Error('Invalid replacement.');
+        if (replacement === checked) throw new Error('This is the same change that already failed its checks; make a different one.');
+      } catch (error) { throw new Unusable(error instanceof Error ? error.message : 'Invalid replacement.', reply); }
+      checked = replacement;
+      await writeFile(path.join(input, target), replacement);
+      const diff = await unifiedDiff(original, path.join(input, target));
+      if (await lane.verify(committed, sandbox) !== image) throw new Error('Trusted inputs changed during the run.');
+      const check = (step: Step) => sandbox.run(input, image, lane.tmpfs, step);
+      const lint = lane.lint && await check(lane.lint);
+      const build = !lint || lint.status === 'passed' ? await check(lane.build) : notRun;
+      const test = build.status === 'passed' ? await check(lane.test) : notRun;
+      return { reply, result: { commit: committed.commit, replacement, diff, ...(lint ? { lint } : {}), build, test, targetPath: target, attempts } };
+    };
+    let last: Awaited<ReturnType<typeof attempt>> | undefined;
+    let failure: Failure | undefined;
+    let unusable: Unusable | undefined;
+    for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts++) {
+      try {
+        last = await attempt(attempts, failure);
+      } catch (error) {
+        // A reply that cannot be used is told to the model like a failed check. Anything else ends the run, keeping a result already checked.
+        if (error instanceof Unusable) { unusable = error; failure = { reply: error.reply, check: 'reply', output: error.message }; continue; }
+        if (last) break;
+        throw error;
+      }
+      const { lint, build, test, replacement } = last.result;
+      const failed = ([['lint', lint], ['build', build], ['test', test]] as const).find(([, check]) => check?.status === 'failed');
+      // Output that looks like it holds a secret is not sent back; the failed result is reported as it stands.
+      if (!failed || secret.test(failed[1]!.output)) break;
+      failure = { reply: last.reply, replacement, check: failed[0], output: failed[1]!.output.slice(-MAX_FAILURE_OUTPUT) };
+    }
+    if (!last) throw new Error(unusable!.message);
+    return last.result;
   } finally {
     await rm(outer, { recursive: true, force: true, maxRetries: 3 });
   }

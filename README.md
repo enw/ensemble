@@ -110,7 +110,12 @@ When you choose a folder, Ensemble checks whether it has a git commit. If it doe
 
 Declining leaves the project without that folder and the folder untouched. The commit is made as "Ensemble", because Ensemble runs git without your personal configuration, and git hooks do not run. Nothing is pushed.
 
-A folder's contents are not read beyond that check, and neither its name nor its path is sent to the PM. Only a confirmed Engineer run reads files from it.
+**Letting the PM read the folder.** The first time you send a message in a project, Ensemble asks whether the PM may read that project's folder. If you agree, every message to the PM goes with a short set of facts gathered from the folder's last commit:
+
+- the names of its committed files, up to 120, leaving out lock files, images and generated or vendored directories;
+- up to 24 committed lines that contain words from your last two messages, each cut to 160 characters.
+
+Ensemble gathers these itself by listing and searching the commit; the model does not go looking. That keeps the request small enough for a small local model, and lets the PM ask about the code that is there and name real files in a brief. Uncommitted work is not read. Lines that look like secrets are left out, and the folder's own name and path are never sent. A yes is remembered for that folder; a no lasts until the next launch, and the PM then works from the conversation alone.
 
 ### Layout
 
@@ -192,15 +197,16 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 | When | What is read | Where it goes |
 |---|---|---|
 | You send a message to the PM | The conversation | Local Ollama at `127.0.0.1:11434` |
+| You have let the PM read the folder | Committed file names, committed lines matching your request, and the names and line numbers of the functions, classes and types in up to six matching JavaScript or TypeScript files | Local Ollama, with that message |
 | You choose a folder | Whether it has a git commit, and how many files it holds | Nowhere |
 | You confirm **Set up folder** | Nothing more | Starter files (empty folder only) and a first git commit, in that folder |
-| You confirm an Engineer run | The brief and the committed target files | Local Ollama, then offline Docker containers |
+| You confirm an Engineer run | The brief and the committed target files. If a check fails, the model's own failed attempt and the last 2,000 characters the check printed, for up to two more attempts | Local Ollama, then offline Docker containers |
 | You confirm **Apply change** | The tested replacement | One file in your folder |
 | You select **Copy brief** | That brief's text | The system clipboard |
 | Outside control is on and an agent asks | Projects, conversations, briefs, folder paths | That agent, on this computer |
 
 - **The model endpoint is fixed.** A numeric loopback address, model `qwen3.5:4b`, no proxy or redirect support, and no provider configuration.
-- **Consent is native and specific.** Setting up a folder, Engineer runs and Apply each show their own operating-system dialog naming the folder and what will happen.
+- **Consent is native and specific.** Setting up a folder, letting the PM read a folder, Engineer runs and Apply each show their own operating-system dialog naming the folder and what will happen.
 - **The clipboard is write-only.** Copy brief is the only thing that touches it; nothing reads it.
 - **The interface is sandboxed.** It has no direct access to files, processes or the network, and reaches the operating system only through a few narrow, validated requests.
 
@@ -233,15 +239,22 @@ Apply refuses when HEAD has moved, the target file has staged or working changes
 
 The Engineer accepts two project shapes, called lanes.
 
-### Lane 1: a three-file Node project
+### Lane 1: a Node project without dependencies
+
+This is the lane an empty folder lands in, because the starter project Ensemble creates there fits it.
 
 | Requirement | Detail |
 |---|---|
-| Tracked files | Exactly `package.json`, `src/index.js` and `test/index.js`, at a committed repository root |
-| `package.json` | Defines `build` and `test` scripts; no dependency or workspace fields |
-| Editable file | `src/index.js` |
-| Sent to the model | The brief, `src/index.js` and `test/index.js` |
+| Tracked files | Up to 200 text files at a committed repository root, including `package.json`. Images and similar binary files are left out of the checks. |
+| `package.json` | Defines a `test` script, and a `build` script if there is something to build; no dependency or workspace fields, because the checks run offline |
+| Editable file | One committed `.js`, `.mjs` or `.cjs` file directly inside `src/`. With more than one, a **Target file** menu appears. |
+| Checks | On the whole committed project with the one file replaced, in this order: **lint** (every script under `src/` and the tests must parse, then `npm run lint` and `npm run typecheck` if the project defines them), **build** (`npm run build` if defined), **test** (`npm test`). A failed check skips the ones after it. |
+| How it edits | A target of 80 lines or fewer is rewritten whole. A longer one is parsed, and the model replaces up to three of its functions, classes, constants or its `module.exports`; everything else in the file is kept byte for byte. |
+| Attempts | Up to three. When a check fails, or a reply cannot be used, the model is shown its attempt, what went wrong and what the check printed, and tries again. Workspace shows the last attempt and how many it took. |
+| Sent to the model | The brief, the target file, up to two test files directly inside `test/` or `tests/`, and `package.json` |
 | Needs | A running Docker daemon and the already-present `node:26-bookworm-slim` image |
+
+The Engineer replaces one existing file. It cannot yet add a file, change a test, or edit a file outside `src/`. Because a project here has no dependencies, ESLint and TypeScript are not available to it: the lint step is a syntax check unless the project brings its own `lint` or `typecheck` script. When a folder does not fit, **Implement this** is disabled and Workspace says why.
 
 <details>
 <summary><strong>Try it with a disposable example</strong></summary>
@@ -299,7 +312,7 @@ npm run typecheck           # renderer and main-process TypeScript
 npm run build               # typecheck, bundle the renderer, compile the main process
 npm run test:smoke          # the scripted workspace flow in real Electron
 npm run test:project        # the projects module, folder setup, folder choose and drop, then saved state across restarts
-npm run test:live           # the local model adapter, then Live PM with an in-memory model
+npm run test:live           # the local model adapter, file outlines, the PM's code context, then Live PM with an in-memory model
 npm run test:engineer       # the Engineer pipeline, both lanes, Apply, IPC and UI
 npm run test:outside        # the MCP server on its own, then an agent operating the real window
 npm run test:renderer-lane  # the Ensemble lane against real Docker
@@ -320,6 +333,7 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code l
 | The message box will not send | The project has no folder yet. Choose one. |
 | **Implement this** is disabled | The project has no folder yet. |
 | No **Implement this** at all | The open brief is a scripted sample. Only briefs written by the local PM can be implemented. |
+| **Implement this** is disabled and Workspace says the Engineer cannot work in this folder | The folder's last commit has no source file directly inside `src/`. |
 | The run fails with a message instead of results | The folder fits neither lane, something in it looks like a secret, or Docker or the required image is missing. Images are never pulled for you. |
 | The Ensemble lane refuses to run | There are uncommitted changes to build configuration or tooling, or the check image is stale. Commit, then run `npm run prepare:renderer`. |
 | **Apply change** is refused | The project changed since the run. Review it and run the Engineer again. |

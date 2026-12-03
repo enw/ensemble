@@ -10,6 +10,9 @@ export type ModelRequest = {
   /** Largest accepted response body, in bytes. */
   maxResponse: number;
 };
+/** What looks like a credential. Text that matches is never sent to the model. */
+export const secret = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[a-zA-Z0-9]{20,}|AKIA[A-Z0-9]{16})\b|\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*['"][^'"]{8,}['"]/i;
+
 /** Ask the local model one question and get its reply as parsed JSON. Callers validate the reply's shape. */
 export type LocalModel = (request: ModelRequest) => Promise<unknown>;
 

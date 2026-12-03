@@ -2,7 +2,10 @@
   "dependencies": {
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tree-sitter-javascript": "^0.25.0",
+    "tree-sitter-typescript": "^0.23.2",
+    "web-tree-sitter": "^0.27.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -24,8 +27,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "test:smoke": "npm run build && node tests/smoke.cjs",
     "test:project": "npm run build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/projects.mjs && node tests/setup.cjs && node tests/folder.cjs && node tests/saved-state.cjs",
-    "test:live": "npm run build && node tests/local-model.cjs && node tests/live.cjs",
-    "test:engineer": "npm run build && node tests/engineer-run.cjs && node tests/lane-three-file.cjs && node tests/lane-renderer.cjs && node tests/apply.cjs && node tests/engineer-ipc.cjs && node tests/engineer-ui.cjs",
+    "test:live": "npm run build && node tests/local-model.cjs && node tests/outline.cjs && node tests/pm-context.cjs && node tests/live.cjs",
+    "test:engineer": "npm run build && node tests/engineer-run.cjs && node tests/lane-node.cjs && node tests/lane-renderer.cjs && node tests/apply.cjs && node tests/engineer-ipc.cjs && node tests/engineer-ui.cjs",
     "test:outside": "npm run build && node tests/outside-control.cjs && node tests/outside.cjs",
     "test:renderer-lane": "npm run build && node tests/lane-renderer-docker.cjs",
     "start": "npm run build && electron ."

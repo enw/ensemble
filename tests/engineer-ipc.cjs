@@ -41,7 +41,7 @@ const { execFileSync } = require('node:child_process');
     assert.ok(options.detail.includes(folder));
     assert.ok(options.detail.includes('Brief:\nchange\n'));
     assert.ok(options.detail.includes(path.basename(folder)));
-    assert.match(options.detail, /brief.*committed candidate source.*src\/index\.js.*test.*test\/index\.js.*sent to local Ollama/i);
+    assert.match(options.detail, /brief.*committed target \(src\/index\.js\).*sent to local Ollama/i);
     assert.match(options.detail, /build and test scripts will execute in Docker/i);
     assert.equal((await app.evaluate(() => globalThis.calls)).length, 0);
     await app.evaluate(({ dialog }) => {
@@ -58,12 +58,14 @@ const { execFileSync } = require('node:child_process');
     await app.evaluate(({ app, dialog }, commit) => {
       const engine = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/engineer/run.js');
       globalThis.status = 'failed';
-      engine.run = async () => ({ commit, replacement: 'tested\n', diff: 'diff', build: { status: globalThis.status === 'test-failed' ? 'passed' : globalThis.status }, test: { status: globalThis.status === 'test-failed' ? 'failed' : 'passed' } });
+      engine.run = async () => ({ commit, replacement: 'tested\n', diff: 'diff', build: { status: globalThis.status === 'test-failed' ? 'passed' : globalThis.status }, test: { status: globalThis.status === 'test-failed' ? 'failed' : 'passed' }, ...(globalThis.status === 'lint-failed' ? { lint: { status: 'failed' }, build: { status: 'passed' } } : {}) });
       dialog.showMessageBox = async () => ({ response: 1 });
     }, commit);
     const failed = (await invoke({ folder, brief: 'change', targetPath })).result;
     assert.equal(failed.applyToken, undefined);
     await app.evaluate(() => { globalThis.status = 'test-failed'; });
+    assert.equal((await invoke({ folder, brief: 'change', targetPath })).result.applyToken, undefined);
+    await app.evaluate(() => { globalThis.status = 'lint-failed'; });
     assert.equal((await invoke({ folder, brief: 'change', targetPath })).result.applyToken, undefined);
     await app.evaluate(() => { globalThis.status = 'passed'; });
     const passed = (await invoke({ folder, brief: 'change', targetPath })).result;

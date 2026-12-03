@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('savedState', {
 });
 
 contextBridge.exposeInMainWorld('localPM', {
-  ask: (turns: unknown) => ipcRenderer.invoke('pm:ask', turns),
+  ask: (turns: unknown, folder: unknown) => ipcRenderer.invoke('pm:ask', { turns, folder }),
 });
 
 contextBridge.exposeInMainWorld('outsideControl', {
