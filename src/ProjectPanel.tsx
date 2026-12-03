@@ -1,8 +1,9 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { ArrowUp, X } from "lucide-react";
-import { useCommands, type Reversal } from "./commands";
+import { useCommands, type Command, type Reversal } from "./commands";
 import { Markdown } from "./Markdown";
-import type { Project } from "./projects";
+import { needsFolder, type Project } from "./projects";
+import { suggestions, withSuggestion } from "./suggestions";
 
 /** One project's conversation with the PM: its folder bar, messages, queued messages and composer. */
 export function ProjectPanel({
@@ -35,17 +36,29 @@ export function ProjectPanel({
       timeline.current.scrollTop = timeline.current.scrollHeight;
   }, [project.id, project.messages.length, project.queued?.length]);
 
+  const input = useRef<HTMLTextAreaElement>(null);
+  const next = suggestions(project);
+  /** A suggestion's words go into the message box for the user to finish and send; nothing is sent by taking one. */
+  function suggest(text: string) {
+    onDraftChange(withSuggestion(project.draft, text));
+    input.current?.focus();
+  }
+  const noFolder = needsFolder(project);
   const openable = project.messages.flatMap((message) => project.briefs.some((brief) => brief.id === message.briefId) ? [message.briefId!] : []);
-  const { run } = useCommands("chat", [
-    { id: "message.send", group: "Project", title: "Send message", shortcut: "⏎", input: "The message to send to this project's PM.", disabled: !!project.error, run: (text) => onSend(text) },
+  const commands: Command[] = [
+    { id: "message.send", group: "Project", title: "Send message", shortcut: "⏎", input: "The message to send to this project's PM.", disabled: !!project.error || noFolder, run: (text) => onSend(text) },
     { id: "message.retry", group: "Project", title: "Retry the PM", hidden: !project.error, disabled: !project.error || pmBusy, run: onRetry },
     { id: "project.fresh", group: "Project", title: `Start fresh: ${project.title}`, hidden: project.sample, disabled: project.sample || project.busy, run: onStartFresh },
     { id: "folder.choose", group: "Folder", title: project.folder ? "Replace folder" : "Choose folder", run: onChooseFolder },
     { id: "folder.clear", group: "Folder", title: "Clear folder", hidden: !project.folder, disabled: !project.folder, run: onClearFolder },
     ...(project.queued ?? []).map((text, index) => ({ id: `queue.remove:${index}`, group: "Project", title: `Remove queued message: ${text.slice(0, 40)}`, run: () => onUnqueue(index) })),
+    ...next.flatMap((suggestion, index) => "draft" in suggestion ? [{ id: `suggestion:${index}`, group: "Next steps", title: `Suggested: ${suggestion.label}`, run: () => suggest(suggestion.draft) }] : []),
     // Navigation lists every brief in the palette already.
     ...openable.map((id) => ({ id: `brief.open:${id}`, group: "Briefs", title: "Open brief", hidden: true, run: () => onOpenBrief(id) })),
-  ]);
+  ];
+  const { run } = useCommands("chat", commands);
+  /** A suggestion runs a command: one of its own for words to type, or one the window already offers. */
+  const commandFor = (index: number) => { const suggestion = next[index]; return "draft" in suggestion ? `suggestion:${index}` : suggestion.command; };
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,23 +144,38 @@ export function ProjectPanel({
           </ul>}
         </div>
         <div className="composer-wrap">
+          <div className="suggestions" role="group" aria-label="Suggested next steps">
+            {next.map((suggestion, index) => (
+              <button
+                key={index}
+                type="button"
+                className="btn"
+                title={"draft" in suggestion ? `Start your message with “${suggestion.draft.trim()}”` : undefined}
+                disabled={commands.find((command) => command.id === commandFor(index))?.disabled}
+                onClick={() => run(commandFor(index))}
+              >
+                {suggestion.label}
+              </button>
+            ))}
+          </div>
           <form className="composer" onSubmit={submit}>
             <label htmlFor="message">Your message</label>
             <textarea
               id="message"
+              ref={input}
               rows={3}
               maxLength={4000}
-              placeholder="Describe what you’d like to work on…"
+              placeholder={noFolder ? "Choose a folder first, then describe what you’d like to work on…" : "Describe what you’d like to work on…"}
               value={project.draft}
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={sendOnReturn}
             />
             <div className="composer-bottom">
-              <span>{project.sample || !pmBusy ? "Start with an idea, big or small" : project.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
+              <span>{noFolder ? "This project needs a folder: an empty one or existing code" : project.sample || !pmBusy ? "Start with an idea, big or small" : project.busy ? "Send now to steer the PM after its current reply" : "The PM is busy elsewhere; send now and it will answer next"}</span>
               <button
                 type="submit"
                 className="btn primary icon"
-                disabled={!project.draft.trim() || !!project.error}
+                disabled={!project.draft.trim() || !!project.error || noFolder}
                 aria-label="Send message"
               >
                 <ArrowUp size={18} />

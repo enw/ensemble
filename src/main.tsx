@@ -9,14 +9,14 @@ import { StatusDashboard } from "./StatusDashboard";
 import { activity, overview, projectDetail, type Run } from "./activity";
 import { CommandProvider, confirmed, useCommands, type Reversal } from "./commands";
 import { useOutsideControl } from "./outside";
-import { apply, newProject, nextQueued, pmTurns, restore, snapshot, type Change, type Folder, type PMReply, type Projects, type SavedState, type Theme } from "./projects";
+import { apply, needsFolder, newProject, nextQueued, pmTurns, restore, snapshot, type Change, type Folder, type PMReply, type Projects, type SavedState, type Theme } from "./projects";
 import { WorkspacePanel, type EngineerResult, type EngineerState } from "./WorkspacePanel";
 
 declare global {
   interface Window {
     localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
-    projectFolder: { choose: () => Promise<Folder | null>; drop: (file: File) => Promise<Folder> };
+    projectFolder: { choose: () => Promise<Folder | null>; drop: (file: File) => Promise<Folder | null> };
     systemClipboard: { writeText: (text: string) => Promise<void> };
     /** Absent when the renderer runs outside Electron, as in the container smoke check. */
     savedState?: { load: () => Promise<unknown>; save: (state: object) => Promise<void> };
@@ -110,7 +110,7 @@ function App({ saved }: { saved: SavedState }) {
   /** Send what was typed, or the text an outside agent supplied, which leaves the draft alone. */
   function send(supplied?: string) {
     const text = (supplied ?? open.draft).trim();
-    if (!text || open.error) return;
+    if (!text || open.error || needsFolder(open)) return;
     const queue = !open.sample && pmInFlight.current;
     dispatch({ kind: "say", id: open.id, text, queue, keepDraft: supplied !== undefined });
     if (!open.sample && !queue) void askPM(open.id);
@@ -136,8 +136,8 @@ function App({ saved }: { saved: SavedState }) {
   }
   function startFresh(): Reversal | void {
     if (open.busy) return;
-    if ((open.messages.length > 0 || open.briefs.length > 0 || open.draft.trim() || open.folder) &&
-        !confirmed("Start fresh? This will clear this project's conversation, briefs, draft and folder.")) return;
+    if ((open.messages.length > 0 || open.briefs.length > 0 || open.draft.trim()) &&
+        !confirmed("Start fresh? This will clear this project's conversation, briefs and draft. Its folder is kept.")) return;
     return reversible({ kind: "startFresh", id: open.id });
   }
 

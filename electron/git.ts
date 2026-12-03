@@ -11,7 +11,7 @@ const env = {
   GIT_NO_LAZY_FETCH: '1', GIT_PAGER: 'cat', PAGER: 'cat',
 };
 
-/** Run a read-only git command in a scrubbed environment and return its raw output. */
+/** Run a git command in a scrubbed environment and return its raw output. Only `setup.ts` runs one that writes. */
 export async function git(folder: string, ...args: string[]): Promise<Buffer> {
   const result = await exec('/usr/bin/git', ['-C', folder, ...args], {
     env, timeout: 10000, maxBuffer: 512 * 1024, encoding: 'buffer',

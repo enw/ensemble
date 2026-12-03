@@ -2,10 +2,15 @@
 import assert from 'node:assert/strict';
 import { apply, newProject, nextQueued, pmTurns, restore, snapshot } from '../src/projects.ts';
 import { activity, overview, projectDetail } from '../src/activity.ts';
+import { suggestions, withSuggestion } from '../src/suggestions.ts';
 
-const start = restore(null);
-assert.deepEqual(start.projects.map((project) => project.title), ['Live PM', 'Bookmark sorting', 'Notes search']);
-assert.equal(start.openId, 'live');
+const fresh = restore(null);
+assert.deepEqual(fresh.projects.map((project) => project.title), ['Live PM', 'Bookmark sorting', 'Notes search']);
+assert.equal(fresh.openId, 'live');
+// A project that talks to the PM needs a folder before anything is said; a sample does not.
+assert.equal(apply(fresh, { kind: 'say', id: 'live', text: 'Hello' }).state, fresh);
+assert.equal(apply(fresh, { kind: 'say', id: 'notes', text: 'Hello' }).state.projects[2].messages.length, 2);
+const start = { ...fresh, projects: fresh.projects.map((found) => found.id === 'live' ? { ...found, folder: { name: 'app', path: '/tmp/app', targets: ['src/index.js'] } } : found) };
 const after = (state, ...changes) => changes.reduce((current, change) => apply(current, change).state, state);
 const project = (state, id) => state.projects.find((candidate) => candidate.id === id);
 /** Applying a change, then its inverse, then that inverse's inverse, lands where each step says it should. */
@@ -83,12 +88,12 @@ assert.deepEqual([opened.openId, project(opened, 'notes').openBriefId, project(o
 
 // A folder change, and a fresh start, each make earlier Engineer results stale and can be undone.
 const folder = { name: 'app', path: '/tmp/app', targets: ['src/index.js'] };
-trip = roundTrip(start, { kind: 'setFolder', id: 'live', folder });
+trip = roundTrip(fresh, { kind: 'setFolder', id: 'live', folder });
 assert.deepEqual([project(trip.done, 'live').folder, project(trip.done, 'live').epoch], [folder, 1]);
 assert.deepEqual([project(trip.undone, 'live').folder, project(trip.undone, 'live').epoch], [undefined, 2]);
 const full = after(replied, { kind: 'setFolder', id: 'live', folder }, { kind: 'draft', id: 'live', draft: 'typing' });
 trip = roundTrip(full, { kind: 'startFresh', id: 'live' });
-assert.deepEqual([project(trip.done, 'live').messages, project(trip.done, 'live').briefs, project(trip.done, 'live').draft, project(trip.done, 'live').folder], [[], [], '', undefined]);
+assert.deepEqual([project(trip.done, 'live').messages, project(trip.done, 'live').briefs, project(trip.done, 'live').draft, project(trip.done, 'live').folder], [[], [], '', folder]);
 assert.deepEqual(withoutEpoch(trip.undone), withoutEpoch(full));
 assert.equal(apply(busy, { kind: 'startFresh', id: 'live' }).state, busy);
 
@@ -123,4 +128,34 @@ assert.deepEqual([detail.folder.path, detail.draft, detail.conversation.map((m) 
 assert.equal(overview(full, [run]).projects[0].engineer[0].diff, undefined);
 assert.equal(projectDetail(start, [], 'bookmarks').briefs[0].kind, 'sample');
 assert.equal(projectDetail(start, [], 'nope'), undefined);
+
+// There are always three suggested next steps, and they follow the conversation: starting, clarifying, then acting on the brief.
+const labels = (found) => suggestions(found).map((suggestion) => suggestion.label);
+const live = (state) => project(state, 'live');
+assert.deepEqual(suggestions(live(start)).map((suggestion) => suggestion.draft), ['I want to add ', 'There is a bug: ', 'I want to change how ']);
+const asked = after(start, { kind: 'say', id: 'live', text: 'Sort things' });
+assert.deepEqual(labels(live(asked)), ['Give an example', 'Say what must not change', 'Ask for the brief']);
+assert.deepEqual(labels(live(after(asked, { kind: 'replied', id: 'live', reply: { kind: 'question', text: 'Which things?' } }))), labels(live(asked)));
+const briefed = after(asked, { kind: 'replied', id: 'live', reply: { kind: 'brief', text: 'Drafted.', title: 'Sort', changes: 'Add sorting', staysSame: 'Search', checks: 'Both orders' } });
+assert.deepEqual(suggestions(live(briefed)), [{ label: 'Open the brief', command: 'brief.open:brief-1' }, { label: 'Tighten the checks', draft: 'Make the checks more specific: ' }, { label: 'Narrow the scope', draft: 'Narrow the scope: leave out ' }]);
+// Without a folder the first suggestion is to choose one, whatever else has happened.
+assert.deepEqual(suggestions(live(fresh)).map((suggestion) => suggestion.label), ['Choose a folder', 'Add something new', 'Change how something works']);
+const settled = after(briefed, { kind: 'openBrief', id: 'live', briefId: 'brief-1' });
+assert.deepEqual(labels(live(settled)), ['Describe another change', 'Tighten the checks', 'Narrow the scope']);
+assert.deepEqual(suggestions(live(after(asked, { kind: 'failed', id: 'live' }))).map((suggestion) => suggestion.command), ['message.retry', 'project.fresh', 'folder.choose']);
+// After a PM reply the three suggestions are the PM's own, each a whole message to send; they are saved with the reply.
+const pmWrote = ['Sort by title', 'Sort by date', 'Keep it as it is'];
+const suggested = after(asked, { kind: 'replied', id: 'live', reply: { kind: 'question', text: 'Which order?', suggestions: pmWrote } });
+assert.deepEqual(suggestions(live(suggested)), pmWrote.map((text) => ({ label: text, draft: text })));
+assert.deepEqual(live(restore(JSON.parse(JSON.stringify(snapshot(suggested))))).messages[1].suggestions, pmWrote);
+// Once you answer, the PM's suggestions for the earlier reply no longer apply.
+assert.deepEqual(labels(live(after(suggested, { kind: 'say', id: 'live', text: 'By title' }))), labels(live(asked)));
+// Saved suggestions that are not three bounded strings are not trusted: the project is left out.
+const tampered = snapshot(suggested);
+tampered.projects[0].messages[1].suggestions = ['only one'];
+assert.equal(restore(tampered).projects.some((found) => found.id === 'live'), false);
+// A sample has no folder and is never pointed at one.
+assert.deepEqual(labels(project(after(start, { kind: 'say', id: 'notes', text: 'hello' }), 'notes')), ['Open the brief', 'Tighten the checks', 'Narrow the scope']);
+// Taking a suggestion keeps what was already typed.
+assert.deepEqual([withSuggestion('  ', 'For example, '), withSuggestion('Half a thought \n', 'For example, ')], ['For example, ', 'Half a thought\nFor example, ']);
 console.log('Projects module tests passed');

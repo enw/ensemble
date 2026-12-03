@@ -8,6 +8,7 @@ import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 import { readState, writeState } from './saved-state';
 import { outsideControl } from './outside-control';
+import { describe, maxUntracked, setUp, setupNeeded } from './setup';
 
 const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
 
@@ -37,14 +38,42 @@ async function directory(candidate: unknown) {
   } catch { throw new Error('Choose an existing folder, not a file.'); }
 }
 
+/**
+ * A project's folder is always tracked by git with at least one commit. A folder that is not gets set up first, after
+ * the user agrees; declining leaves the project without that folder.
+ */
+async function chosen(window: BrowserWindow, sender: Electron.WebContents, folder: { name: string; path: string }) {
+  const setup = await setupNeeded(folder.path);
+  if (setup?.kind === 'untracked' && setup.files > maxUntracked) {
+    await dialog.showMessageBox(window, {
+      type: 'info', title: 'Folder not set up', message: 'This folder needs a first commit.',
+      detail: `Folder: ${folder.name}\nPath: ${folder.path}\n\nIt has more than ${maxUntracked} files and no git history, so Ensemble will not commit it for you. Add a .gitignore if it needs one, commit it yourself, then choose it again.`,
+      buttons: ['OK'], noLink: true,
+    });
+    return null;
+  }
+  if (setup) {
+    const result = await dialog.showMessageBox(window, {
+      type: 'question', title: 'Set up folder', message: 'Set up this folder?',
+      detail: `Folder: ${folder.name}\nPath: ${folder.path}\n\n${describe(setup)}\n\nThe commit is made as “Ensemble” and nothing is pushed anywhere.`,
+      buttons: ['Cancel', 'Set up folder'], defaultId: 1, cancelId: 0, noLink: true,
+    });
+    if (result.response !== 1) return null;
+    const current = await directory(folder.path);
+    if (current.path !== folder.path) throw new Error('The folder has changed.');
+    await setUp(folder.path, setup);
+  }
+  return approveFolder(sender, folder);
+}
+
 ipcMain.handle('folder:choose', async (event) => {
   const window = authorizedWindow(event);
-  const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
-  return result.canceled || result.filePaths.length !== 1 ? null : approveFolder(event.sender, await directory(result.filePaths[0]));
+  const result = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'] });
+  return result.canceled || result.filePaths.length !== 1 ? null : chosen(window, event.sender, await directory(result.filePaths[0]));
 });
 ipcMain.handle('folder:drop', async (event, candidate: unknown) => {
-  authorizedWindow(event);
-  return approveFolder(event.sender, await directory(candidate));
+  const window = authorizedWindow(event);
+  return chosen(window, event.sender, await directory(candidate));
 });
 
 const stateFile = () => path.join(app.getPath('userData'), 'workspace.json');

@@ -12,7 +12,7 @@ npm start               # build, then launch Electron
 npm run typecheck       # renderer and main-process tsconfigs
 npm run build           # typecheck + vite build (dist/) + tsc (dist-electron/)
 npm run test:smoke      # scripted workspace flow in real Electron
-npm run test:project    # the projects module in plain Node, folder choose/drop, then saved state across restarts
+npm run test:project    # the projects module and folder setup in plain Node, folder choose/drop, then saved state across restarts
 npm run test:live       # local model adapter, then Live PM with an in-memory model
 npm run test:engineer   # Engineer run, both lanes, apply, IPC and UI
 npm run test:outside    # the outside-control (MCP) server alone, then an agent operating the window
@@ -34,17 +34,18 @@ npm run test:renderer-lane  # renderer lane against real Docker
 |---|---|
 | `electron/main.ts` | Window, IPC handlers, sender authorization, native confirmations, busy locks |
 | `electron/preload.ts` | The only renderer bridge: `projectFolder`, `localPM`, `localEngineer`, `systemClipboard`, `savedState`, `outsideControl` |
-| `electron/pm.ts` | Live PM prompt and strict validation of turns and replies |
+| `electron/pm.ts` | Live PM prompt and strict validation of turns and replies, including the three suggested next messages every reply carries |
 | `electron/local-model.ts` | The one model seam: the fixed loopback Ollama adapter and an in-memory adapter for tests |
 | `electron/engineer/run.ts` | The Engineer pipeline for every lane: `plan` before consent, then `run` (snapshot HEAD, secret scan, model request, diff, build then test) |
 | `electron/engineer/lanes/` | What differs per project shape: `three-file.ts` and `renderer.ts` (the self-repository lane) |
 | `electron/engineer/sandbox.ts` | The one container policy: offline, non-root, bounded, never pulls |
 | `electron/git.ts` | The one scrubbed git runner and committed-file reader |
+| `electron/setup.ts` | Setting up a chosen folder: starter files for an empty one, `git init` and a first commit. The only code that writes with git |
 | `electron/outside-control.ts` | Outside control: the loopback MCP server, its token and on/off setting. Holds no project data; every tool call is a question put to the window |
 | `electron/saved-state.ts` | Reads and atomically writes the saved state file, `workspace.json` |
 | `electron/apply.ts` | Single-use receipt and atomic write of the tested bytes |
 | `src/projects.ts` | Projects and every change that can happen to them, each with its inverse; saving and restoring. No React, no window: tested in plain Node by `tests/projects.mjs` |
-| `src/` | React renderer. `main.tsx` wires the panels to `projects.ts`, asks before destructive changes and talks to the PM and the folder chooser. `Navigation.tsx`, `ProjectPanel.tsx` and `WorkspacePanel.tsx` are the three panels, `Layout.tsx` their order and widths, `commands.tsx` the command model with undo history and `CommandPalette.tsx` its ⌘K popup, `Markdown.tsx` renders message text, `activity.ts` says what is working and waiting (pure, tested in Node), `StatusDashboard.tsx` is the floating Activity panel, and `outside.tsx` answers an outside agent's requests |
+| `src/` | React renderer. `main.tsx` wires the panels to `projects.ts`, asks before destructive changes and talks to the PM and the folder chooser. `Navigation.tsx`, `ProjectPanel.tsx` and `WorkspacePanel.tsx` are the three panels, `Layout.tsx` their order and widths, `commands.tsx` the command model with undo history and `CommandPalette.tsx` its ⌘K popup, `Markdown.tsx` renders message text, `activity.ts` says what is working and waiting and `suggestions.ts` gives the three next steps above the message box, the PM's own after a reply (both pure, tested in Node), `StatusDashboard.tsx` is the floating Activity panel, and `outside.tsx` answers an outside agent's requests |
 | `assets/` | App icon: `icon.svg` is the source, `icon.png` is its 1024 px export used for the Dock and window. `screenshot.png`, `screenshot-dark.png`, `screenshot-commands.png` and `screenshot-activity.png` are the README's pictures of the app |
 | `scripts/` | Renderer check image: Dockerfile, preparation, in-container smoke |
 
@@ -57,6 +58,7 @@ These are the point of the experiment. Do not relax one as a side effect of anot
 - **Outside control is off unless the user turns it on.** Turning it on takes a native consent dialog. The server binds `127.0.0.1` only, requires the token on every request, refuses any request with an `Origin` or a foreign `Host`, and validates tool arguments exactly. An outside agent gets no new powers: it reads what the window shows and runs the window's commands, so Engineer runs and Apply still stop at their own consent dialogs. Do not add a tool that reads files, bypasses a command, or answers a consent dialog.
 - **Nothing reaches the model or disk without native consent.** Engineer runs and Apply each have their own confirmation dialog. The project folder's name and path are never sent to the PM.
 - **Engineer works from committed HEAD**, never the working tree, in disposable non-root offline containers with `--pull=never`. Apply writes only the tested bytes to one file, refuses stale state, and never stages or commits.
+- **Every project has a git-tracked folder.** A project that talks to the PM cannot send until it has a folder (`needsFolder` in `src/projects.ts`); samples are exempt. A chosen folder without a commit is set up by `electron/setup.ts` only after its own native consent dialog: it never overwrites a file, never runs hooks, commits as "Ensemble" and never pushes. Tests answer that dialog through `launch()`.
 - **State belongs to its project and is saved locally.** The list of projects and each project's name, messages, draft, briefs and folder are written to one JSON file in the user data directory and restored at launch. Engineer results and apply receipts stay session-only. No database, sync or remote storage. Saved content is untrusted when read back: `restore` in `src/projects.ts` validates it, and saved folders are re-checked and re-approved by the main process.
 - **Layout and projects stay separate.** Moving or resizing panels must not reset messages, drafts or the open brief; `test:smoke` asserts this.
 

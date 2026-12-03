@@ -9,5 +9,11 @@ exports.launch = async (userData) => {
     userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-user-data-'));
     process.on('exit', () => fs.rmSync(userData, { recursive: true, force: true }));
   }
-  return electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`] });
+  const app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`] });
+  // Until a test says otherwise, a folder that needs setting up is set up without showing the native prompt.
+  await app.evaluate(({ dialog }) => {
+    const real = dialog.showMessageBox;
+    dialog.showMessageBox = async (...args) => args.some((arg) => arg?.title === 'Set up folder') ? { response: 1 } : real.apply(dialog, args);
+  });
+  return app;
 };

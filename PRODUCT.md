@@ -49,6 +49,8 @@ The walking skeleton is built and the prototype has moved past it. [README.md](R
 | Intended | Today |
 |---|---|
 | PM clarifies scope in chat and writes a brief | **Working.** A local model asks one targeted question or drafts a brief, and revises it as you talk. |
+| Suggested next steps | **Working.** The PM writes three possible next messages with every reply, shown above the message box. When there is no reply to go on, the window offers three of its own. The local model's suggestions are uneven. |
+| Every project works in a git-tracked folder | **Working.** A project needs a folder before the PM will talk. An empty folder gets a starter project and a first commit; untracked files get a first commit. |
 | PM reads the repo before asking | **Not yet.** The PM sees the conversation only. A project's folder is never sent to it. |
 | Brief says what changes, what stays the same, and how we'll know | **Working.** Every revision is kept and listed under its project. |
 | **Approve & build** tied to a revision | **Partly.** There is no approval of a brief as such; a native confirmation before each Engineer run names the folder, file and brief. |

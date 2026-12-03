@@ -43,10 +43,11 @@ No Ollama yet? The app still launches, and the two sample projects work without 
 
 The window has three panels: **Navigation**, the open **Project** and **Workspace**.
 
-1. **Ask for something.** *Live PM* is selected at launch. Describe a change and press Return. The PM replies with either one targeted question or a draft brief.
+1. **Choose a folder.** *Live PM* is selected at launch and needs a folder before you can talk to the PM: an empty one for something new, or existing code. See [A project's folder](#a-projects-folder).
+1. **Ask for something.** Describe a change and press Return. The PM replies with either one targeted question or a draft brief.
 2. **Open the brief.** Select **Open brief** on the reply. It appears in Workspace beside the conversation, stating what changes, what stays the same, and how to check it.
 3. **Keep talking.** Each revision the PM writes is kept. They are listed under the project in Navigation and in the Workspace **Briefs** tab.
-4. **Take the brief somewhere.** **Copy brief** puts its text on the clipboard, ready for any coding agent. Or pick a folder and try the built-in [Engineer](#the-engineer).
+4. **Take the brief somewhere.** **Copy brief** puts its text on the clipboard, ready for any coding agent. Or try the built-in [Engineer](#the-engineer) on the project's folder.
 
 ### Projects
 
@@ -68,7 +69,7 @@ Each project keeps its own messages, unsent draft, briefs, open brief and folder
 
 Deleting a brief keeps the conversation that led to it; only briefs the PM wrote can be deleted, not the built-in samples. Deleting a project removes its conversation and briefs from Ensemble. Files in its folder are never touched. The last remaining project cannot be deleted.
 
-**Start fresh** clears a project's conversation, briefs and folder, after confirmation.
+**Start fresh** clears a project's conversation, briefs and draft, after confirmation. The project keeps its folder.
 
 ### Chat
 
@@ -78,8 +79,11 @@ Deleting a brief keeps the conversation that led to it; only briefs the PM wrote
 | New line | Shift+Return |
 | Try again after a model failure | **Retry** |
 | Steer the PM while it is replying | Just send; see below |
+| Take a suggested next step | One of the three buttons above the message box |
 
 Messages render Markdown: headings, lists, quotes, code and tables. Links are shown but cannot be followed, and markup in a message is displayed as text, never run.
+
+**Suggested next steps.** Three suggestions always sit above the message box. After the PM replies, they are three short messages the PM wrote along with that reply: possible answers to its question, or ways to adjust its brief. Selecting one puts it in the message box for you to edit and send; taking one sends nothing by itself. The PM is a small local model, so its suggestions vary in quality. When there is no PM reply to go on (a new project, while the PM is replying, after a failed reply, or in a sample project) the window fills in three of its own: ways to start or sharpen a request, or buttons such as opening the brief, choosing a folder or retrying. The PM's suggestions come back in the same reply as its question or brief, so no extra request is made and nothing more is sent to the model.
 
 **Steering.** The PM answers one request at a time, and you do not have to wait for it. Anything you send while it is replying is shown as queued. When the current reply arrives, everything queued goes to the PM together as one message, so it can change course. A message sent in one project while the PM is busy in another waits the same way. A queued message can be removed with its × until it is sent. A reply already under way is not interrupted.
 
@@ -94,7 +98,19 @@ A message can be up to 4,000 characters. Only the most recent 19 messages are se
 
 Select the 📁 button at the top of the project, or drop exactly one folder anywhere in the window. The folder's name and path then appear beside the button: select the button again to replace the folder, or the × to clear it. Cancelling the chooser leaves the current folder as it was.
 
-Choosing a folder only validates that it is a directory. Its contents are not read, and neither its name nor its path is ever sent to the PM. Only a confirmed Engineer run reads files from it.
+Every project that talks to the PM works in a folder, and that folder is always tracked by git. Until a folder is chosen the message box cannot send, and the first suggested next step is **Choose a folder**. The two sample projects are scripted and have no folder.
+
+When you choose a folder, Ensemble checks whether it has a git commit. If it does, nothing is changed. If it does not, Ensemble asks first and then sets it up:
+
+| The folder | What setting up does |
+|---|---|
+| Is empty | Creates a small starter project (`package.json`, `src/index.js`, `test/index.js`), starts git, and makes the first commit. This is a shape the [Engineer](#the-engineer) can change straight away. |
+| Has files but no git history | Starts git and commits the files as they are, leaving out anything a `.gitignore` excludes. No file is changed. |
+| Has more than 500 files and no git history | Nothing. Ensemble asks you to commit it yourself, since it is probably missing a `.gitignore`. |
+
+Declining leaves the project without that folder and the folder untouched. The commit is made as "Ensemble", because Ensemble runs git without your personal configuration, and git hooks do not run. Nothing is pushed.
+
+A folder's contents are not read beyond that check, and neither its name nor its path is sent to the PM. Only a confirmed Engineer run reads files from it.
 
 ### Layout
 
@@ -176,14 +192,15 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 | When | What is read | Where it goes |
 |---|---|---|
 | You send a message to the PM | The conversation | Local Ollama at `127.0.0.1:11434` |
-| You choose a folder | Nothing; the path is validated | Nowhere |
+| You choose a folder | Whether it has a git commit, and how many files it holds | Nowhere |
+| You confirm **Set up folder** | Nothing more | Starter files (empty folder only) and a first git commit, in that folder |
 | You confirm an Engineer run | The brief and the committed target files | Local Ollama, then offline Docker containers |
 | You confirm **Apply change** | The tested replacement | One file in your folder |
 | You select **Copy brief** | That brief's text | The system clipboard |
 | Outside control is on and an agent asks | Projects, conversations, briefs, folder paths | That agent, on this computer |
 
 - **The model endpoint is fixed.** A numeric loopback address, model `qwen3.5:4b`, no proxy or redirect support, and no provider configuration.
-- **Consent is native and specific.** Engineer runs and Apply each show their own operating-system dialog naming the folder, the target file and the brief.
+- **Consent is native and specific.** Setting up a folder, Engineer runs and Apply each show their own operating-system dialog naming the folder and what will happen.
 - **The clipboard is write-only.** Copy brief is the only thing that touches it; nothing reads it.
 - **The interface is sandboxed.** It has no direct access to files, processes or the network, and reaches the operating system only through a few narrow, validated requests.
 
@@ -281,7 +298,7 @@ Things to know:
 npm run typecheck           # renderer and main-process TypeScript
 npm run build               # typecheck, bundle the renderer, compile the main process
 npm run test:smoke          # the scripted workspace flow in real Electron
-npm run test:project        # the projects module, folder choose and drop, then saved state across restarts
+npm run test:project        # the projects module, folder setup, folder choose and drop, then saved state across restarts
 npm run test:live           # the local model adapter, then Live PM with an in-memory model
 npm run test:engineer       # the Engineer pipeline, both lanes, Apply, IPC and UI
 npm run test:outside        # the MCP server on its own, then an agent operating the real window
@@ -300,6 +317,7 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code l
 | Symptom | Likely cause |
 |---|---|
 | Live PM shows an error and **Retry** | Ollama is not running, or `qwen3.5:4b` is not installed. Check with `ollama list`. |
+| The message box will not send | The project has no folder yet. Choose one. |
 | **Implement this** is disabled | The project has no folder yet. |
 | No **Implement this** at all | The open brief is a scripted sample. Only briefs written by the local PM can be implemented. |
 | The run fails with a message instead of results | The folder fits neither lane, something in it looks like a secret, or Docker or the required image is missing. Images are never pulled for you. |

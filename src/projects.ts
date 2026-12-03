@@ -4,7 +4,8 @@
  * the rules can be tested in plain Node. See CONTEXT.md for the words used.
  */
 
-export type Message = { id: number; role: "you" | "pm"; text: string; briefId?: string };
+/** A PM message carries the three next messages the PM suggested with it. */
+export type Message = { id: number; role: "you" | "pm"; text: string; briefId?: string; suggestions?: string[] };
 export type Brief = {
   id: string; title: string; outcome: string; scope: string; check: string; staysSame?: string;
   /** Built in to a sample project. Every other brief was written by the PM. */
@@ -12,7 +13,7 @@ export type Brief = {
 };
 /** The directory a project works on, with the files the Engineer may edit there. */
 export type Folder = { name: string; path: string; targets: string[] };
-export type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
+export type PMReply = { suggestions?: string[] } & ({ kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string });
 
 /** Standing documents every project has, alongside its briefs. Only their place in Workspace exists so far; they have no content. */
 export const projectDocuments = [
@@ -124,6 +125,9 @@ export const pmTurns = ({ messages, briefs }: Project) => messages.slice(-maxTur
   return { role: message.role === "you" ? "user" as const : "assistant" as const, content: content.slice(0, maxTurnLength) };
 });
 
+/** Every project but a sample works in a folder, and cannot talk to the PM until it has one. */
+export const needsFolder = (project: Project) => !project.sample && !project.folder;
+
 const bumped = (project: Project) => (project.epoch ?? 0) + 1;
 
 /** One project after a change, with the change that undoes it when there is one. Returning nothing means the change does not apply. */
@@ -136,7 +140,8 @@ function applyToProject(project: Project, change: Change): { project: Project; i
     }
     case "draft": return { project: { ...project, draft: change.draft } };
     case "say": {
-      if (project.error || !change.text.trim()) return;
+      // A project that talks to the PM works in a folder, so nothing is said until one is chosen.
+      if (project.error || !change.text.trim() || needsFolder(project)) return;
       const draft = change.keepDraft ? project.draft : "";
       if (change.queue && !project.sample) return { project: { ...project, draft, queued: [...(project.queued ?? []), change.text] } };
       const messages: Message[] = [...project.messages, { id: project.messages.length, role: "you", text: change.text }];
@@ -150,7 +155,7 @@ function applyToProject(project: Project, change: Change): { project: Project; i
     case "replied": {
       const { reply } = change;
       const brief: Brief | undefined = reply.kind === "brief" ? { id: `brief-${project.messages.length}`, title: reply.title, outcome: "", scope: reply.changes, staysSame: reply.staysSame, check: reply.checks } : undefined;
-      return { project: { ...project, busy: false, briefs: brief ? [...project.briefs, brief] : project.briefs, messages: [...project.messages, { id: project.messages.length, role: "pm", text: reply.text, briefId: brief?.id }] } };
+      return { project: { ...project, busy: false, briefs: brief ? [...project.briefs, brief] : project.briefs, messages: [...project.messages, { id: project.messages.length, role: "pm", text: reply.text, briefId: brief?.id, suggestions: reply.suggestions }] } };
     }
     case "openBrief": return project.briefs.some((brief) => brief.id === change.briefId) ? { project: { ...project, openBriefId: change.briefId, openDocument: undefined } } : undefined;
     case "showBriefs": return { project: { ...project, openBriefId: null, openDocument: undefined } };
@@ -174,7 +179,7 @@ function applyToProject(project: Project, change: Change): { project: Project; i
       };
     }
     case "startFresh":
-      return project.busy || project.sample ? undefined : applyToProject(project, { kind: "put", id, contents: { messages: [], briefs: [], queued: undefined, draft: "", openBriefId: null, error: undefined, folder: undefined } });
+      return project.busy || project.sample ? undefined : applyToProject(project, { kind: "put", id, contents: { messages: [], briefs: [], queued: undefined, draft: "", openBriefId: null, error: undefined, folder: project.folder } });
     case "put": {
       const { messages, briefs, queued, draft, openBriefId, error, folder } = project;
       return { project: { ...project, ...change.contents, folderError: undefined, epoch: bumped(project) }, inverse: { kind: "put", id, contents: { messages, briefs, queued, draft, openBriefId, error, folder } } };
@@ -228,7 +233,8 @@ export function apply(state: Projects, change: Change): { state: Projects; inver
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isMessage = (value: unknown): value is Message => isRecord(value) && typeof value.id === "number" && (value.role === "you" || value.role === "pm") &&
-  typeof value.text === "string" && (value.briefId === undefined || typeof value.briefId === "string");
+  typeof value.text === "string" && (value.briefId === undefined || typeof value.briefId === "string") &&
+  (value.suggestions === undefined || (isStrings(value.suggestions) && value.suggestions.length === 3 && value.suggestions.every((item) => item.trim() && item.length <= 80)));
 const briefKeys = ["id", "title", "outcome", "scope", "check", "staysSame"] as const;
 const isSavedBrief = (value: unknown): value is Record<typeof briefKeys[number], string> => isRecord(value) && briefKeys.every((key) => typeof value[key] === "string");
 const isFolder = (value: unknown): value is Folder => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && isStrings(value.targets);

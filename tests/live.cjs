@@ -8,8 +8,12 @@ const { validateTurns, validateReply } = require('../dist-electron/pm.js');
 assert.throws(() => validateTurns([{ role: 'user', content: 'x'.repeat(4001) }]));
 assert.throws(() => validateTurns([{ role: 'assistant', content: 'x' }]));
 assert.throws(() => validateReply({ kind: 'brief', text: 'x' }));
-assert.throws(() => validateReply({ kind: 'question', text: '', title: '', changes: '', staysSame: '', checks: '' }));
-assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: '', changes: '', staysSame: '', checks: '' }), { kind: 'question', text: 'Which users?' });
+const next = ['By title', 'By date', 'Leave it'];
+assert.throws(() => validateReply({ kind: 'question', text: '', title: '', changes: '', staysSame: '', checks: '', userReplies: next }));
+const asks = { kind: 'question', text: 'Which users?', title: '', changes: '', staysSame: '', checks: '' };
+assert.deepEqual(validateReply({ ...asks, userReplies: next }), { kind: 'question', text: 'Which users?', suggestions: next });
+// A reply always carries exactly three suggestions, each with something in it and none too long.
+for (const userReplies of [undefined, 'By title', [], ['a', 'b'], ['a', 'b', 'c', 'd'], ['a', ' ', 'c'], ['a', 2, 'c'], ['a', 'b', 'x'.repeat(81)]]) assert.throws(() => validateReply({ ...asks, userReplies }), /Invalid model response/);
 
 (async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-private-marker-')));
@@ -25,7 +29,7 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
         count++;
         await (globalThis.pmGate ?? new Promise((resolve) => setTimeout(resolve, 100)));
         if (count === 1) throw new Error('Local model returned HTTP 500.');
-        return { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting' };
+        return { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting', userReplies: ['Sort by title', 'Sort by date', 'Keep it as it is'] };
       });
       localModel.askLocalModel = globalThis.pmModel;
     });
@@ -44,6 +48,12 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     await page.getByRole('alert').waitFor();
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.getByText('Draft 2', { exact: true }).waitFor();
+    // The PM's three suggestions sit above the message box; taking one fills the box and sends nothing more.
+    const suggested = page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button');
+    assert.deepEqual(await suggested.allTextContents(), ['Sort by title', 'Sort by date', 'Keep it as it is']);
+    await suggested.nth(1).click();
+    assert.equal(await page.getByLabel('Your message').inputValue(), 'Sort by date');
+    await page.getByLabel('Your message').fill('');
     await page.getByRole('button', { name: 'Open brief' }).click();
     await page.locator('.workspace-panel').getByText('Revision 2', { exact: true }).waitFor();
     await message.fill('Also support reverse order');
@@ -106,6 +116,11 @@ assert.deepEqual(validateReply({ kind: 'question', text: 'Which users?', title: 
     await page.getByRole('button', { name: 'Add project' }).click();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Second');
     await page.getByRole('textbox', { name: 'Project name' }).press('Enter');
+    // A new project cannot talk to the PM until it has a folder.
+    assert.equal(await page.getByRole('button', { name: 'Send message' }).isDisabled(), true);
+    assert.equal(await page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button').first().textContent(), 'Choose a folder');
+    await page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button').first().click();
+    await page.getByText(root, { exact: true }).waitFor();
     await send('Other project');
     assert.equal(await queued.getByText('Queued · sent when the PM is free').count(), 1);
     await app.evaluate(() => globalThis.openGate());

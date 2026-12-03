@@ -127,6 +127,8 @@ button:disabled { cursor: default; }
 .queued li > div { flex: 1; min-width: 0; }
 .queued small { display: block; margin-bottom: 2px; color: var(--muted); font: var(--label); }
 .composer-wrap { width: min(100% - 32px, 720px); margin: 0 auto 10px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.suggestions .btn { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: calc(var(--control) - 2px); }
 .composer { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); }
 .composer label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .composer:focus-within { border-color: var(--accent); }

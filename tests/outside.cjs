@@ -1,9 +1,16 @@
 // Outside control end to end: the switch and its consent, an agent operating the real window over MCP, and the Activity panel.
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { launch } = require('./launch.cjs');
+const { setUp } = require('../dist-electron/setup.js');
 
 (async () => {
+  // A folder that is already set up, so choosing it asks nothing.
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-outside-project-')));
+  await setUp(folder, { kind: 'empty' });
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -14,7 +21,7 @@ const { launch } = require('./launch.cjs');
       localModel.askLocalModel = localModel.inMemoryModel(async () => {
         count++;
         await (globalThis.pmGate ?? new Promise((resolve) => setTimeout(resolve, 50)));
-        return { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting' };
+        return { kind: 'brief', text: `Draft ${count}`, title: `Revision ${count}`, changes: 'Add sorting', staysSame: 'Keep search', checks: 'Test sorting', userReplies: ['Sort by title', 'Sort by date', 'Keep it as it is'] };
       });
       globalThis.consent = 0;
       dialog.showMessageBox = async (_window, options) => { globalThis.asked = options; return { response: globalThis.consent }; };
@@ -68,8 +75,14 @@ const { launch } = require('./launch.cjs');
     assert.equal(commands.find((command) => command.id === 'layout.reset').disabled, true);
     assert.equal(commands.some((command) => command.id.startsWith('workspace.brief:')), false);
     // Back-to-back commands each see what the one before changed: the message goes to the project just added.
-    const [addedFirst, saidFirst] = await Promise.all([run('project.add', 'Scratch'), run('message.send', 'Straight away')]);
-    assert.deepEqual([addedFirst, saidFirst], [{ ran: 'Add project' }, { ran: 'Send message' }]);
+    // A new project cannot be spoken to until it has a folder, which only the person at the window can choose.
+    const [addedFirst, saidFirst] = await Promise.all([run('project.add', 'Scratch'), run('message.send', 'Too soon')]);
+    assert.equal(addedFirst.ran, 'Add project');
+    assert.match(saidFirst.error, /cannot run right now/);
+    await app.evaluate(({ dialog }, chosen) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] }); }, folder);
+    assert.deepEqual(await run('folder.choose'), { ran: 'Choose folder' });
+    await page.getByText(folder, { exact: true }).waitFor();
+    assert.deepEqual(await run('message.send', 'Straight away'), { ran: 'Send message' });
     await call('ensemble_wait', { timeoutSeconds: 20 });
     overview = await call('ensemble_overview');
     assert.deepEqual(overview.projects.map((project) => [project.title, project.messages]), [['Live PM', 0], ['Bookmark sorting', 0], ['Notes search', 0], ['Scratch', 2]]);
@@ -80,6 +93,8 @@ const { launch } = require('./launch.cjs');
     overview = await call('ensemble_overview');
     const projectId = overview.openProjectId;
     assert.equal(overview.projects.find((project) => project.id === projectId).title, 'From agent');
+    await run('folder.choose');
+    await page.getByText(folder, { exact: true }).waitFor();
     assert.match((await run('no.such.command')).error, /No such command/);
     assert.match((await run('layout.reset')).error, /cannot run right now/);
     assert.match((await run('workspace.briefs', 'x')).error, /takes no input/);
@@ -129,5 +144,5 @@ const { launch } = require('./launch.cjs');
     assert.equal((await status()).enabled, false);
     assert.equal(await page.evaluate(() => window.outsideControl.set('yes').then(() => false, () => true)), true);
     console.log('Outside control tests passed');
-  } finally { await app.close(); }
+  } finally { await app.close(); fs.rmSync(folder, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exit(1); });

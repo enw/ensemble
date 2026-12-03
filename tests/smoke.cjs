@@ -28,6 +28,15 @@ const path = require('node:path');
     const sortBrief = page.getByRole('list', { name: 'Bookmark sorting briefs' }).getByRole('button', { name: 'Brief: Sort bookmarks', exact: true });
     const searchBrief = page.getByRole('list', { name: 'Notes search briefs' }).getByRole('button', { name: 'Brief: Search notes', exact: true });
     const message = page.getByLabel('Your message');
+    // Three suggested next steps sit above the message box; taking one starts the message and sends nothing.
+    const next = page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button');
+    // A project that talks to the PM needs a folder first, so that is the first suggestion and nothing can be sent yet.
+    assert.deepEqual(await next.allTextContents(), ['Choose a folder', 'Add something new', 'Change how something works']);
+    assert.equal(await page.getByRole('button', { name: 'Send message' }).isDisabled(), true);
+    await next.nth(1).click();
+    assert.equal(await message.inputValue(), 'I want to add ');
+    assert.equal(await message.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await page.getByLabel('Conversation messages').locator('.message').count(), 0);
     await message.fill('Live draft');
     await searchBrief.focus(); await page.keyboard.press('Enter');
     assert.equal(await page.locator('[data-panel="Project"] .panel-controls span').textContent(), 'Project - Notes search');
@@ -58,6 +67,10 @@ const path = require('node:path');
     await page.getByText('Example\nrequest', { exact: true }).waitFor();
     assert.equal(await message.inputValue(), '');
     assert.equal(await message.evaluate((element) => element === document.activeElement && element.selectionStart === 0 && element.selectionEnd === 0), true);
+    // After a brief, the suggestions are about the brief; the first one opens it.
+    assert.deepEqual(await next.allTextContents(), ['Open the brief', 'Tighten the checks', 'Narrow the scope']);
+    await next.first().click();
+    assert.equal(await next.first().textContent(), 'Describe another change');
     await page.getByRole('button', { name: 'Open brief' }).click();
     // Messages render Markdown, including tables, as elements; markup in a message stays text.
     await message.fill('## Plan\n\n- **Bold** and `code`\n\n| Option | Cost |\n|---|--:|\n| A <b>x</b> | 1 |\n| B | 2 |');

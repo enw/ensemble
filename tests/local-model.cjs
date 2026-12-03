@@ -66,10 +66,10 @@ const { askPM } = require('../dist-electron/pm.js');
   }
 
   // The PM sends its turns unchanged and validates whatever the model returns.
-  const question = { kind: 'question', text: 'Which users?', title: '', changes: '', staysSame: '', checks: '' };
+  const question = { kind: 'question', text: 'Which users?', title: '', changes: '', staysSame: '', checks: '', userReplies: ['Everyone', 'Admins', 'Not sure'] };
   const model = inMemoryModel(() => question);
   const turns = [{ role: 'user', content: 'Add sorting' }];
-  assert.deepEqual(await askPM(turns, model), { kind: 'question', text: 'Which users?' });
+  assert.deepEqual(await askPM(turns, model), { kind: 'question', text: 'Which users?', suggestions: question.userReplies });
   assert.deepEqual(model.requests[0].messages, turns);
   assert.equal(model.requests[0].maxResponse, 64 * 1024);
   assert.deepEqual(model.requests[0].options, { num_predict: 1000, temperature: 0.2 });
