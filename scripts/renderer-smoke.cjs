@@ -29,14 +29,14 @@ const server = http.createServer(async (req, res) => {
     await message.fill('Example request');
     await page.getByRole('button', { name: 'Send message' }).click();
     await page.getByRole('button', { name: 'Open brief' }).click();
-    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
+    assert.equal(await page.locator('.workspace-panel').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
     await message.fill('Unfinished draft');
     await page.getByRole('button', { name: 'Notes search' }).click();
-    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 0);
+    assert.equal(await page.locator('.workspace-panel').getByRole('heading', { name: 'Sort bookmarks' }).count(), 0);
     await page.getByRole('button', { name: 'Bookmark sorting' }).click();
     assert.equal(await message.inputValue(), 'Unfinished draft');
     assert.equal(await page.getByText('Example request', { exact: true }).count(), 1);
-    assert.equal(await page.locator('.canvas').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
+    assert.equal(await page.locator('.workspace-panel').getByRole('heading', { name: 'Sort bookmarks' }).count(), 1);
     console.log('Renderer smoke passed');
   } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => server.close());

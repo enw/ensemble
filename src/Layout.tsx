@@ -1,40 +1,50 @@
 import React, { useRef, useState } from "react";
+import { useCommands, type Reversal } from "./commands";
 
-type Panel = "Navigation" | "Chat" | "Workspace";
-const initialOrder: Panel[] = ["Navigation", "Chat", "Workspace"];
+type Panel = "Navigation" | "Project" | "Workspace";
+const initialOrder: Panel[] = ["Navigation", "Project", "Workspace"];
 const minimum: Record<Panel, number> = {
   Navigation: 180,
-  Chat: 280,
+  Project: 280,
   Workspace: 220,
 };
 const initialWeights: Record<Panel, number> = {
   Navigation: 1,
-  Chat: 3,
+  Project: 3,
   Workspace: 1.4,
 };
 
-export function Workspace({
+export function Layout({
   panels,
+  titles,
+  actions,
 }: {
   panels: Record<Panel, React.ReactNode>;
+  /** What a panel's header shows when it is not the panel's own name. */
+  titles?: Partial<Record<Panel, string>>;
+  /** Extra controls for the top bar, shown before Reset layout. */
+  actions?: React.ReactNode;
 }) {
   const [order, setOrder] = useState(initialOrder);
   const [weights, setWeights] = useState(initialWeights);
-  const workspace = useRef<HTMLDivElement>(null);
+  const panelsNode = useRef<HTMLDivElement>(null);
 
-  function move(panel: Panel, direction: number) {
-    setOrder((current) => {
-      const index = current.indexOf(panel);
-      const next = index + direction;
-      if (next < 0 || next >= current.length) return current;
-      const result = [...current];
-      [result[index], result[next]] = [result[next], result[index]];
-      return result;
-    });
+  /** A layout change that undo can take back. */
+  function arrange(nextOrder: Panel[], nextWeights: Record<Panel, number>): Reversal {
+    const before = { order, weights };
+    const set = (layout: typeof before) => { setOrder(layout.order); setWeights(layout.weights); };
+    set({ order: nextOrder, weights: nextWeights });
+    return { undo: () => set(before), redo: () => set({ order: nextOrder, weights: nextWeights }) };
+  }
+  function move(panel: Panel, direction: number): Reversal {
+    const result = [...order];
+    const index = result.indexOf(panel);
+    [result[index], result[index + direction]] = [result[index + direction], result[index]];
+    return arrange(result, weights);
   }
 
   function resize(left: Panel, right: Panel, delta: number) {
-    const container = workspace.current;
+    const container = panelsNode.current;
     if (!container) return;
     const leftElement = container.querySelector<HTMLElement>(
       `[data-panel="${left}"]`,
@@ -107,24 +117,42 @@ export function Workspace({
     )
     .join(" 8px ");
   const unchanged = order.every((panel, index) => panel === initialOrder[index]) && order.every((panel) => weights[panel] === initialWeights[panel]);
+  // Dragging a divider is direct manipulation, like typing, and is not a command.
+  const { run } = useCommands("layout", [
+    { id: "layout.reset", group: "Layout", title: "Reset layout", disabled: unchanged, run: () => arrange(initialOrder, initialWeights) },
+    ...order.flatMap((panel, index) => [
+      { id: `layout.left:${panel}`, group: "Layout", title: `Move ${panel} left`, disabled: index === 0, run: () => move(panel, -1) },
+      { id: `layout.right:${panel}`, group: "Layout", title: `Move ${panel} right`, disabled: index === order.length - 1, run: () => move(panel, 1) },
+    ]),
+  ]);
   return (
-    <div className="workspace-shell">
-      <div className="layout-toolbar" aria-label="Layout controls">
-        <span>Layout</span>
+    <div className="layout">
+      <div className="top-bar" aria-label="Layout controls">
+        <span className="brand">
+          {/* The Trio mark from assets/icon.svg, redrawn here because the renderer cannot load files outside src. */}
+          <svg className="brand-mark" viewBox="100 100 824 824" aria-hidden="true">
+            <rect x="100" y="100" width="824" height="824" rx="186" fill="#405c48" />
+            <g style={{ isolation: "isolate" }}>
+              <circle cx="512" cy="420" r="172" fill="#f3f1e8" opacity=".92" style={{ mixBlendMode: "screen" }} />
+              <circle cx="408" cy="600" r="172" fill="#8fb39b" opacity=".92" style={{ mixBlendMode: "screen" }} />
+              <circle cx="616" cy="600" r="172" fill="#d6b06a" opacity=".92" style={{ mixBlendMode: "screen" }} />
+            </g>
+          </svg>
+          ensemble
+        </span>
+        {actions}
         <button
           type="button"
+          className="btn quiet"
           disabled={unchanged}
-          onClick={() => {
-            setOrder(initialOrder);
-            setWeights(initialWeights);
-          }}
+          onClick={() => run("layout.reset")}
         >
           Reset layout
         </button>
       </div>
       <div
-        className="workspace"
-        ref={workspace}
+        className="layout-panels"
+        ref={panelsNode}
         style={{ gridTemplateColumns: columns }}
       >
         {order.flatMap((panel, index) => {
@@ -136,20 +164,22 @@ export function Workspace({
               aria-label={`${panel} panel`}
             >
               <div className="panel-controls">
-                <span>{panel}</span>
+                <span title={titles?.[panel]}>{titles?.[panel] ?? panel}</span>
                 <button
                   type="button"
+                  className="btn icon quiet"
                   aria-label={`Move ${panel} left`}
                   disabled={index === 0}
-                  onClick={() => move(panel, -1)}
+                  onClick={() => run(`layout.left:${panel}`)}
                 >
                   ←
                 </button>
                 <button
                   type="button"
+                  className="btn icon quiet"
                   aria-label={`Move ${panel} right`}
                   disabled={index === order.length - 1}
-                  onClick={() => move(panel, 1)}
+                  onClick={() => run(`layout.right:${panel}`)}
                 >
                   →
                 </button>

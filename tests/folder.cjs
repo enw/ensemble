@@ -15,17 +15,27 @@ const path = require('node:path');
     await app.evaluate(({ dialog }) => {
       globalThis.results = [];
       dialog.showOpenDialog = async (_window, options) => {
-        if (JSON.stringify(options.properties) !== JSON.stringify(['openDirectory'])) throw new Error('Unexpected dialog');
+        if (JSON.stringify(options.properties) !== JSON.stringify(['openDirectory', 'createDirectory'])) throw new Error('Unexpected dialog');
         const next = globalThis.results.shift();
         if (next === 'wait') return new Promise((resolve) => { globalThis.resolveDialog = resolve; });
         return next ? { canceled: false, filePaths: [next] } : { canceled: true, filePaths: [] };
       };
     });
     const queue = (value) => app.evaluate((_electron, v) => globalThis.results.push(v), value);
+    // An empty folder is set up only if the user agrees: declining leaves the project without a folder and the folder untouched.
+    await app.evaluate(({ dialog }) => { globalThis.answerSetup = dialog.showMessageBox; dialog.showMessageBox = async (_window, options) => { globalThis.setupAsked = options; return { response: 0 }; }; });
+    await queue(folder);
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    for (let i = 0; i < 50 && !(await app.evaluate(() => globalThis.setupAsked)); i++) await page.waitForTimeout(50);
+    assert.match((await app.evaluate(() => globalThis.setupAsked)).detail, /This folder is empty\. Ensemble will create a small starter project/);
+    assert.equal(await page.getByText('No folder').count(), 1);
+    assert.deepEqual(await fs.readdir(folder), []);
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = globalThis.answerSetup; });
     await queue(folder);
     await page.getByRole('button', { name: 'Choose folder' }).click();
     await page.getByText(folder, { exact: true }).waitFor();
-    assert.equal(await page.locator('.project-bar strong').textContent(), 'project <safe>');
+    assert.deepEqual((await fs.readdir(folder)).sort(), ['.git', 'package.json', 'src', 'test']);
+    assert.equal(await page.locator('.folder-bar strong').textContent(), 'project <safe>');
     assert.equal(await page.getByRole('group', { name: 'Folder' }).count(), 1);
     await page.getByLabel('Your message').fill('Draft remains');
     // A folder belongs to its project: opening another project's brief leaves it behind, and it is back on return.
@@ -39,7 +49,7 @@ const path = require('node:path');
     await queue(longFolder);
     await page.getByRole('button', { name: 'Replace folder' }).click();
     await page.getByText(longFolder, { exact: true }).waitFor();
-    for (const selector of ['.project-bar strong', '.project-path']) {
+    for (const selector of ['.folder-bar strong', '.folder-path']) {
       const element = page.locator(selector);
       assert.equal(await element.getAttribute('title'), await element.textContent());
       assert.equal(await element.evaluate((el) => getComputedStyle(el).textOverflow), 'ellipsis');
@@ -76,7 +86,8 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Start fresh' }).click();
     await app.evaluate((_electron, folder) => globalThis.resolveDialog({ canceled: false, filePaths: [folder] }), folder);
     await page.waitForTimeout(100);
-    assert.equal(await page.getByText('No folder').count(), 1);
+    // Starting fresh keeps the folder, and the answer to the chooser opened before it is dropped.
+    assert.equal(await page.getByText(folder, { exact: true }).count(), 1);
     const textDrag = await page.evaluate(() => {
       const data = new DataTransfer(); data.setData('text/plain', 'synthetic text');
       return ['dragenter', 'dragover', 'dragleave', 'drop'].map((type) => {

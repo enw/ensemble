@@ -9,5 +9,12 @@ exports.launch = async (userData) => {
     userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-user-data-'));
     process.on('exit', () => fs.rmSync(userData, { recursive: true, force: true }));
   }
-  return electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`] });
+  const app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`] });
+  // Until a test says otherwise, a folder that needs setting up is set up and the PM is not let into it, without showing either native prompt.
+  await app.evaluate(({ dialog }) => {
+    const real = dialog.showMessageBox;
+    const answers = { 'Set up folder': 1, 'Let the PM read this folder': 0 };
+    dialog.showMessageBox = async (...args) => { const asked = args.find((arg) => arg?.title in answers); return asked ? { response: answers[asked.title] } : real.apply(dialog, args); };
+  });
+  return app;
 };

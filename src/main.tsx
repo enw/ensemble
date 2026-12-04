@@ -1,321 +1,238 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  ArrowUp,
-  Sparkles,
-} from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import "./style.css";
-import { Workspace } from "./Workspace";
+import { Layout } from "./Layout";
 import { Navigation } from "./Navigation";
-import { pmFailure, restore, snapshot, type Conversation, type Message, type SavedWorkspace } from "./conversations";
-import { Canvas, type Brief, type EngineerResult, type EngineerState, type Project } from "./Canvas";
+import { ProjectPanel } from "./ProjectPanel";
+import { StatusDashboard } from "./StatusDashboard";
+import { activity, overview, projectDetail, type Run } from "./activity";
+import { CommandProvider, confirmed, useCommands, type Reversal } from "./commands";
+import { useOutsideControl } from "./outside";
+import { apply, needsFolder, newProject, nextQueued, pmTurns, restore, snapshot, type Change, type Folder, type PMReply, type Projects, type SavedState, type Theme } from "./projects";
+import { WorkspacePanel, type EngineerResult, type EngineerState } from "./WorkspacePanel";
 
-type PMReply = { kind: "question"; text: string } | { kind: "brief"; text: string; title: string; changes: string; staysSame: string; checks: string };
 declare global {
   interface Window {
-    localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
-    localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[]) => Promise<PMReply> };
-    projectFolder: { choose: () => Promise<Project | null>; drop: (file: File) => Promise<Project> };
+    localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean; committed?: boolean }> };
+    localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[], folder: string | null) => Promise<PMReply> };
+    projectFolder: { choose: () => Promise<Folder | null>; drop: (file: File) => Promise<Folder | null> };
     systemClipboard: { writeText: (text: string) => Promise<void> };
     /** Absent when the renderer runs outside Electron, as in the container smoke check. */
-    workspaceState?: { load: () => Promise<unknown>; save: (state: object) => Promise<void> };
+    savedState?: { load: () => Promise<unknown>; save: (state: object) => Promise<void> };
   }
 }
 
-const scriptedReply =
-  "Here is a sample scope brief to explore in Workspace. It is scripted, not based on your request.";
+/** The theme button steps through these in order: follow the system, then light, then dark. */
+const themes: Record<Theme | "system", { name: string; icon: React.ReactNode; next: Theme | undefined }> = {
+  system: { name: "System", icon: <Monitor size={13} aria-hidden="true" />, next: "light" },
+  light: { name: "Light", icon: <Sun size={13} aria-hidden="true" />, next: "dark" },
+  dark: { name: "Dark", icon: <Moon size={13} aria-hidden="true" />, next: undefined },
+};
 
-function Chat({
-  conversation,
-  onDraftChange,
-  onSend,
-  onOpenBrief,
-  onRetry,
-  onStartFresh,
-  onChooseFolder,
-  onClearFolder,
-}: {
-  conversation: Conversation;
-  onDraftChange: (draft: string) => void;
-  onSend: () => void;
-  onOpenBrief: (id: string) => void;
-  onRetry: () => void;
-  onStartFresh: () => void;
-  onChooseFolder: () => void;
-  onClearFolder: () => void;
-}) {
-  const timeline = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (timeline.current)
-      timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [conversation.id, conversation.messages.length]);
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onSend();
-  }
-  /** Return alone sends; Return with any modifier keeps the textarea's own behavior. */
-  function sendOnReturn(event: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    onSend();
-  }
-  return (
-    <main className="chat" aria-labelledby="chat-title">
-      <header className="chat-header">
-        <div>
-          <div className="eyebrow">PROJECT</div>
-          <h1 id="chat-title">{conversation.title}</h1>
-        </div>
-        <div className="chat-header-actions">
-          <span className="status">
-            <span /> {conversation.id === "live" ? "Local Ollama · qwen3.5:4b" : "Scripted sample"}
-          </span>
-          {conversation.id === "live" && <button type="button" className="start-fresh" disabled={conversation.busy} onClick={onStartFresh}>Start fresh</button>}
-        </div>
-      </header>
-      <div className="project-bar" role="group" aria-label="Folder">
-        <div><strong title={conversation.project?.name}>{conversation.project?.name ?? "No folder"}</strong>
-          {conversation.project && <span className="project-path" title={conversation.project.path}>{conversation.project.path}</span>}
-        </div>
-        <button type="button" onClick={onChooseFolder}>{conversation.project ? "Replace folder" : "Choose folder"}</button>
-        {conversation.project && <button type="button" onClick={onClearFolder}>Clear folder</button>}
-        {conversation.projectError && <span role="alert">{conversation.projectError}</span>}
-      </div>
-      <div className="chat-body">
-        <div
-          ref={timeline}
-          className="timeline"
-          aria-live="polite"
-          aria-label="Conversation messages"
-        >
-          <div className="welcome">
-            <div className="welcome-icon">
-              <Sparkles size={20} />
-            </div>
-            <div className="welcome-kicker">YOUR THINKING PARTNER</div>
-            <h2>Let’s make the idea clear.</h2>
-            <p>
-              Bring the rough idea. Together, we’ll shape a clear scope before
-              any work begins.
-            </p>
-          </div>
-          {conversation.messages.map((message) => (
-            <article className="message" key={message.id}>
-              <div className={`message-avatar ${message.role}`}>
-                {message.role === "you" ? "Y" : <Sparkles size={15} />}
-              </div>
-              <div className="message-content">
-                <div className="message-heading">
-                  <strong>{message.role === "you" ? "You" : "PM"}</strong>
-                  {message.role === "pm" && <span>{conversation.id === "live" ? "Local model" : "Scripted reply"}</span>}
-                </div>
-                <p>{message.text}</p>
-                {message.briefId && (
-                  <button
-                    className="open-brief"
-                    type="button"
-                    onClick={() => onOpenBrief(message.briefId!)}
-                  >
-                    Open brief
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-          {conversation.busy && <p role="status">Local PM is thinking…</p>}
-          {conversation.error && <div role="alert"><p>{conversation.error}</p><button type="button" onClick={onRetry}>Retry</button></div>}
-        </div>
-        <div className="composer-wrap">
-          <form className="composer" onSubmit={submit}>
-            <label htmlFor="message">Your message</label>
-            <textarea
-              id="message"
-              rows={3}
-              maxLength={4000}
-              placeholder="Describe what you’d like to work on…"
-              value={conversation.draft}
-              onChange={(event) => onDraftChange(event.target.value)}
-              onKeyDown={sendOnReturn}
-            />
-            <div className="composer-bottom">
-              <span>Start with an idea, big or small</span>
-              <button
-                type="submit"
-                disabled={!conversation.draft.trim() || conversation.busy || !!conversation.error}
-                aria-label="Send message"
-              >
-                <ArrowUp size={18} />
-              </button>
-            </div>
-          </form>
-          <p className="composer-note">
-            A quiet place to think things through.
-          </p>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-function App({ saved }: { saved: SavedWorkspace }) {
-  const [conversations, setConversations] = useState(saved.conversations);
-  const [activeId, setActiveId] = useState(saved.activeId);
-  // Save shortly after any change so the workspace is there after a restart.
-  useEffect(() => {
-    const timer = setTimeout(() => void window.workspaceState?.save(snapshot({ conversations, activeId })).catch(() => {}), 250);
-    return () => clearTimeout(timer);
-  }, [conversations, activeId]);
-  const active = conversations.find(
-    (conversation) => conversation.id === activeId,
-  )!;
-
-  function updateActive(update: (conversation: Conversation) => Conversation) {
-    setConversations((previous) =>
-      previous.map((conversation) =>
-        conversation.id === activeId ? update(conversation) : conversation,
-      ),
-    );
-  }
-
-  const inFlight = useRef(false);
-  const projectOperations = useRef<Record<string, number>>({});
-  const activeIdRef = useRef(activeId);
-  activeIdRef.current = activeId;
+/**
+ * Wires the three panels to the projects module. What can happen to a project is decided in `projects.ts`; this view
+ * asks before destructive changes, talks to the PM and the folder chooser, and turns undoable changes into reversals.
+ */
+function App({ saved }: { saved: SavedState }) {
+  // The ref is the truth and the state is its copy for rendering, so a change made right after another, or after an
+  // awaited reply, is applied to the projects as they are now.
+  const current = useRef<Projects>({ projects: saved.projects, openId: saved.openId });
+  const [{ projects, openId }, setProjects] = useState(current.current);
+  const [theme, setTheme] = useState(saved.theme);
   const [dragging, setDragging] = useState(false);
-  const [canvasEpoch, setCanvasEpoch] = useState(0);
-  const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState>>({});
+  const [engineerStates, setEngineerStates] = useState<Record<string, EngineerState & { projectId: string; briefId: string }>>({});
+  const pmInFlight = useRef(false);
+  const open = projects.find((project) => project.id === openId) ?? projects[0];
 
-  function invalidateProject(id: string) {
-    if (id === "live") setCanvasEpoch((epoch) => epoch + 1);
-    projectOperations.current[id] = (projectOperations.current[id] ?? 0) + 1;
-    return projectOperations.current[id];
+  /** Make a change now. Returns the change that undoes it, when there is one. */
+  function dispatch(change: Change): Change | undefined {
+    const { state, inverse } = apply(current.current, change);
+    current.current = state;
+    setProjects(state);
+    return inverse;
+  }
+  /** Make a change that undo can take back. Undo applies the inverse; redo applies the inverse of that. */
+  function reversible(change: Change): Reversal | void {
+    let back = dispatch(change);
+    if (!back) return;
+    let forward: Change | undefined;
+    return {
+      undo: () => { if (back) forward = dispatch(back) ?? forward; },
+      redo: () => { if (forward) back = dispatch(forward) ?? back; },
+    };
   }
 
-  async function selectProject(id: string, file?: File) {
-    const operation = invalidateProject(id);
+  // Light or dark as chosen; with nothing chosen, whatever the system is set to, including when that changes.
+  useEffect(() => {
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const show = () => { document.documentElement.dataset.theme = theme ?? (system.matches ? "dark" : "light"); };
+    show();
+    system.addEventListener("change", show);
+    return () => system.removeEventListener("change", show);
+  }, [theme]);
+  // Save shortly after any change so everything is there after a restart.
+  useEffect(() => {
+    const timer = setTimeout(() => void window.savedState?.save(snapshot({ projects, openId, theme })).catch(() => {}), 250);
+    return () => clearTimeout(timer);
+  }, [projects, openId, theme]);
+
+  const epochOf = (id: string) => current.current.projects.find((project) => project.id === id)?.epoch;
+  /**
+   * Ask the user for a folder, or take a dropped one. The answer is dropped if the project's epoch moved while waiting:
+   * a newer request, a fresh start or another folder change has superseded it.
+   */
+  async function chooseFolder(id: string, file?: File): Promise<Reversal | void> {
+    dispatch({ kind: "touch", id });
+    const epoch = epochOf(id);
     try {
-      const project = file ? await window.projectFolder.drop(file) : await window.projectFolder.choose();
-      if (projectOperations.current[id] !== operation) return;
-      setConversations((previous) => previous.map((c) => c.id === id ? { ...c, ...(project ? { project } : {}), projectError: undefined } : c));
+      const folder = file ? await window.projectFolder.drop(file) : await window.projectFolder.choose();
+      if (epochOf(id) !== epoch) return;
+      if (folder) return reversible({ kind: "setFolder", id, folder });
+      dispatch({ kind: "folderError", id, message: undefined });
     } catch {
-      if (projectOperations.current[id] !== operation) return;
-      setConversations((previous) => previous.map((c) => c.id === id ? { ...c, projectError: "Please choose one existing folder, not a file." } : c));
+      if (epochOf(id) === epoch) dispatch({ kind: "folderError", id, message: "Please choose one existing folder, not a file." });
     }
   }
 
+  /** The PM answers one request at a time. Whatever is sent meanwhile is queued and steers it once this reply is in. */
+  async function askPM(id: string) {
+    const project = current.current.projects.find((candidate) => candidate.id === id);
+    if (pmInFlight.current || !project || project.sample) return;
+    pmInFlight.current = true;
+    dispatch({ kind: "asking", id });
+    try {
+      dispatch({ kind: "replied", id, reply: await window.localPM.ask(pmTurns(project), project.folder?.path ?? null) });
+    } catch {
+      dispatch({ kind: "failed", id });
+    } finally { pmInFlight.current = false; }
+  }
+  /** Send what was typed, or the text an outside agent supplied, which leaves the draft alone. */
+  function send(supplied?: string) {
+    const text = (supplied ?? open.draft).trim();
+    if (!text || open.error || needsFolder(open)) return;
+    const queue = !open.sample && pmInFlight.current;
+    dispatch({ kind: "say", id: open.id, text, queue, keepDraft: supplied !== undefined });
+    if (!open.sample && !queue) void askPM(open.id);
+  }
+  // When the PM is free, hand it the next project with queued messages.
+  useEffect(() => {
+    const next = !pmInFlight.current && nextQueued(current.current);
+    if (!next) return;
+    dispatch({ kind: "flush", id: next.id });
+    void askPM(next.id);
+  }, [projects]);
+
+  function deleteProject(id: string): Reversal | void {
+    const project = projects.find((candidate) => candidate.id === id);
+    if (!project || project.busy || projects.length < 2) return;
+    if (!confirmed(`Delete “${project.title}”? Its conversation and briefs will be removed. Files in its folder are not touched.`)) return;
+    return reversible({ kind: "delete", id });
+  }
+  function deleteBrief(id: string, briefId: string): Reversal | void {
+    const brief = projects.find((project) => project.id === id)?.briefs.find((candidate) => candidate.id === briefId);
+    if (!brief || brief.sample || !confirmed(`Delete the brief “${brief.title}”? The conversation that led to it is kept.`)) return;
+    return reversible({ kind: "deleteBrief", id, briefId });
+  }
+  function startFresh(): Reversal | void {
+    if (open.busy) return;
+    if ((open.messages.length > 0 || open.briefs.length > 0 || open.draft.trim()) &&
+        !confirmed("Start fresh? This will clear this project's conversation, briefs and draft. Its folder is kept.")) return;
+    return reversible({ kind: "startFresh", id: open.id });
+  }
+
+  // Engineer runs still current for their project: same folder, same epoch. Older ones are kept only until then.
+  const runs: Run[] = Object.entries(engineerStates).flatMap(([key, { projectId, briefId, ...state }]) => {
+    const project = projects.find((candidate) => candidate.id === projectId);
+    return project && key === `${projectId}:${briefId}:${project.folder?.path ?? ""}:${project.epoch ?? 0}` ? [{ projectId, briefId, ...state }] : [];
+  });
+  const outside = useOutsideControl({ overview: () => overview(current.current, runs), project: (id) => projectDetail(current.current, runs, id) });
+
+  const shown = theme ?? "system";
+  const commands = useCommands("app", (["system", "light", "dark"] as const).map((name) => ({
+    id: `theme.${name}`, group: "Theme", title: `Use the ${themes[name].name.toLowerCase()} theme`, disabled: name === shown, run: () => setTheme(name === "system" ? undefined : name),
+  })));
+
+  // A folder dropped anywhere in the window becomes the open project's folder.
+  const onDrop = useRef((_files: FileList | undefined) => {});
+  onDrop.current = (files) => {
+    const id = current.current.openId;
+    if (files?.length === 1) return commands.execute({ id: "folder.drop", group: "Folder", title: "Choose folder", run: () => chooseFolder(id, files[0]) });
+    dispatch({ kind: "touch", id });
+    dispatch({ kind: "folderError", id, message: "Drop exactly one folder." });
+  };
   useEffect(() => {
     let depth = 0;
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
     const enter = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); depth++; setDragging(true); };
     const over = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"; };
     const leave = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); if (--depth <= 0) { depth = 0; setDragging(false); } };
-    const drop = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault(); depth = 0; setDragging(false);
-      const id = activeIdRef.current;
-      const files = event.dataTransfer?.files;
-      if (!files || files.length !== 1) {
-        invalidateProject(id);
-        setConversations((previous) => previous.map((c) => c.id === id ? { ...c, projectError: "Drop exactly one folder." } : c));
-      } else void selectProject(id, files[0]);
-    };
+    const drop = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); depth = 0; setDragging(false); onDrop.current(event.dataTransfer?.files); };
     const cancel = () => { depth = 0; setDragging(false); };
-    window.addEventListener("dragenter", enter); window.addEventListener("dragover", over);
-    window.addEventListener("dragleave", leave); window.addEventListener("drop", drop); window.addEventListener("dragend", cancel); window.addEventListener("blur", cancel);
-    return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); window.removeEventListener("dragend", cancel); window.removeEventListener("blur", cancel); };
+    const listeners = Object.entries({ dragenter: enter, dragover: over, dragleave: leave, drop, dragend: cancel, blur: cancel }) as [string, EventListener][];
+    for (const [name, listener] of listeners) window.addEventListener(name, listener);
+    return () => { for (const [name, listener] of listeners) window.removeEventListener(name, listener); };
   }, []);
 
-  function updateLive(update: (conversation: Conversation) => Conversation) {
-    setConversations((previous) => previous.map((c) => c.id === "live" ? update(c) : c));
-  }
-
-  async function requestLive(messages: Message[], briefs: Brief[]) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    updateLive((c) => ({ ...c, busy: true, error: undefined }));
-    // Keep complete recent turns only, and include prior brief content in the model's context.
-    const turns = messages.slice(-19).map((message) => {
-      const brief = briefs.find((b) => b.id === message.briefId);
-      const content = brief ? `${message.text}\nChanges: ${brief.scope}\nStays same: ${brief.staysSame}\nChecks: ${brief.check}` : message.text;
-      return { role: message.role === "you" ? "user" as const : "assistant" as const, content: content.slice(0, 4000) };
-    });
-    try {
-      const reply = await window.localPM.ask(turns);
-      updateLive((c) => {
-        const id = `live-${c.messages.length}`;
-        const brief = reply.kind === "brief" ? { id, title: reply.title, outcome: "", scope: reply.changes, staysSame: reply.staysSame, check: reply.checks, live: true } : undefined;
-        return { ...c, busy: false, briefs: brief ? [...c.briefs, brief] : c.briefs, messages: [...c.messages, { id: c.messages.length, role: "pm", text: reply.text, briefId: brief?.id }] };
-      });
-    } catch {
-      updateLive((c) => ({ ...c, busy: false, error: pmFailure }));
-    } finally { inFlight.current = false; }
-  }
-
-  function sendMessage() {
-    const text = active.draft.trim();
-    if (!text || active.busy || active.error) return;
-    const messages: Message[] = [...active.messages, { id: active.messages.length, role: "you", text }];
-    if (active.id === "live") {
-      updateLive((c) => ({ ...c, draft: "", messages }));
-      void requestLive(messages, active.briefs);
-    } else {
-      updateActive((c) => ({ ...c, draft: "", messages: [...messages, { id: messages.length, role: "pm", text: scriptedReply, briefId: c.briefs[0].id }] }));
-    }
-  }
-
-  const shownBrief = active.briefs.find((brief) => brief.id === active.selectedBriefId);
-  // Engineer progress belongs to one brief, folder and live session; changing any of them starts clean.
-  const engineerKey = `${shownBrief?.id}:${active.project?.path ?? ""}:${canvasEpoch}`;
+  const shownBrief = open.briefs.find((brief) => brief.id === open.openBriefId);
+  // Engineer progress belongs to one project's brief, folder and epoch; changing any of them starts clean.
+  const engineerKey = `${open.id}:${shownBrief?.id}:${open.folder?.path ?? ""}:${open.epoch ?? 0}`;
 
   return (
     <>
     {dragging && <div className="drop-feedback" role="status">Drop one folder to select it for this project</div>}
-    <Workspace
+    <StatusDashboard {...activity({ projects, openId }, runs)} outside={outside} />
+    <Layout
+      actions={
+        <>
+          <button type="button" className="btn quiet" aria-label="Commands" title="Commands (⌘K)" onClick={commands.openPalette}>⌘K</button>
+          <button type="button" className="btn quiet" aria-label={`Theme: ${themes[shown].name}`} title={`Theme: ${themes[shown].name}. Select for ${themes[themes[shown].next ?? "system"].name}.`} onClick={() => commands.run(`theme.${themes[shown].next ?? "system"}`)}>
+            {themes[shown].icon} {themes[shown].name}
+          </button>
+        </>
+      }
+      titles={{ Project: `Project - ${open.title}` }}
       panels={{
         Navigation: (
           <Navigation
-            conversations={conversations}
-            activeId={activeId}
-            onSelect={setActiveId}
-            onOpenBrief={(projectId, briefId) => {
-              setActiveId(projectId);
-              setConversations((previous) => previous.map((c) => c.id === projectId ? { ...c, selectedBriefId: briefId, openDocument: undefined } : c));
-            }}
+            projects={projects}
+            openId={open.id}
+            onSelect={(id) => { dispatch({ kind: "open", id }); }}
+            onOpenBrief={(id, briefId) => { dispatch({ kind: "openBrief", id, briefId }); }}
+            onAdd={() => { const project = newProject(); return { id: project.id, reversal: reversible({ kind: "add", project }) }; }}
+            onRename={(id, title) => reversible({ kind: "rename", id, title })}
+            onDelete={deleteProject}
+            onDeleteBrief={deleteBrief}
           />
         ),
-        Chat: (
-          <Chat
-            conversation={active}
-            onDraftChange={(draft) =>
-              updateActive((conversation) => ({ ...conversation, draft }))
-            }
-            onSend={sendMessage}
-            onRetry={() => void requestLive(active.messages, active.briefs)}
-            onChooseFolder={() => void selectProject(active.id)}
-            onClearFolder={() => { invalidateProject(active.id); updateActive((c) => ({ ...c, project: undefined, projectError: undefined })); }}
-            onStartFresh={() => {
-              if (inFlight.current) return;
-              if ((active.messages.length > 0 || active.briefs.length > 0 || active.draft.trim() || active.project) &&
-                  !window.confirm("Start fresh? This will clear the live conversation, brief, draft and folder.")) return;
-              invalidateProject("live");
-              updateLive((c) => ({ ...c, messages: [], briefs: [], draft: "", selectedBriefId: null, error: undefined, project: undefined, projectError: undefined }));
-            }}
-            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id, openDocument: undefined }))}
+        Project: (
+          <ProjectPanel
+            project={open}
+            pmBusy={projects.some((project) => project.busy)}
+            engineerRun={runs.find((run) => run.projectId === open.id && run.briefId === shownBrief?.id)}
+            onDraftChange={(draft) => { dispatch({ kind: "draft", id: open.id, draft }); }}
+            onSend={send}
+            onRetry={() => void askPM(open.id)}
+            onUnqueue={(index) => { dispatch({ kind: "unqueue", id: open.id, index }); }}
+            onChooseFolder={() => chooseFolder(open.id)}
+            onClearFolder={() => reversible({ kind: "setFolder", id: open.id, folder: undefined })}
+            onStartFresh={startFresh}
+            onOpenBrief={(briefId) => { dispatch({ kind: "openBrief", id: open.id, briefId }); }}
           />
         ),
         Workspace: (
-          <Canvas
-            key={`${activeId}:${active.selectedBriefId}:${active.project?.path ?? ""}:${canvasEpoch}`}
+          <WorkspacePanel
+            key={engineerKey}
             brief={shownBrief}
-            briefs={active.briefs}
-            onOpenBrief={(id) => updateActive((conversation) => ({ ...conversation, selectedBriefId: id }))}
-            onShowBriefs={() => updateActive((conversation) => ({ ...conversation, selectedBriefId: null, openDocument: undefined }))}
-            openDocument={active.openDocument}
-            onOpenDocument={(openDocument) => updateActive((conversation) => ({ ...conversation, openDocument }))}
-            folder={active.id === "live" ? active.project : undefined}
+            briefs={open.briefs}
+            onOpenBrief={(briefId) => { dispatch({ kind: "openBrief", id: open.id, briefId }); }}
+            onShowBriefs={() => { dispatch({ kind: "showBriefs", id: open.id }); }}
+            onDeleteBrief={(briefId) => deleteBrief(open.id, briefId)}
+            openDocument={open.openDocument}
+            onOpenDocument={(document) => { dispatch({ kind: "showDocument", id: open.id, document }); }}
+            folder={open.sample ? undefined : open.folder}
             engineer={engineerStates[engineerKey]}
-            onEngineer={(state) => setEngineerStates((previous) => ({ ...previous, [engineerKey]: state }))}
+            onEngineer={(state) => { if (shownBrief) setEngineerStates((previous) => ({ ...previous, [engineerKey]: { ...state, projectId: open.id, briefId: shownBrief.id } })); }}
           />
         ),
       }}
@@ -324,10 +241,12 @@ function App({ saved }: { saved: SavedWorkspace }) {
   );
 }
 
-void (window.workspaceState?.load() ?? Promise.resolve(null)).catch(() => null).then((value) => {
+void (window.savedState?.load() ?? Promise.resolve(null)).catch(() => null).then((value) => {
   createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <App saved={restore(value)} />
+      <CommandProvider>
+        <App saved={restore(value)} />
+      </CommandProvider>
     </React.StrictMode>,
   );
 });
