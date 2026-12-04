@@ -6,7 +6,8 @@ import { projectDocuments, type Brief, type Folder, type ProjectDocument } from 
 type Check = { status: "passed" | "failed" | "not_run"; exitCode: number | null; output: string };
 export type EngineerResult = { commit: string; replacement: string; diff: string; lint?: Check; build: Check; test: Check; attempts?: number; applyToken?: string };
 /** One brief's Engineer progress. Owned by the app so it survives leaving the brief and coming back. */
-export type EngineerState = { targetPath?: string; busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean };
+/** `committed` is set when applying also tries to commit the file: whether that worked. */
+export type EngineerState = { targetPath?: string; busy?: boolean; error?: string; result?: EngineerResult; applied?: boolean; committed?: boolean };
 
 /** The brief as plain text: what Copy brief puts on the clipboard and what the Engineer receives. */
 function briefText(brief: Brief): string {
@@ -54,7 +55,7 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
     setState({ result, busy: true });
     try {
       const outcome = await window.localEngineer.apply(result.applyToken);
-      setState({ result, applied: outcome.applied });
+      setState({ result, applied: outcome.applied, committed: outcome.committed });
     } catch (error) {
       setState({ result, error: error instanceof Error ? error.message : "Apply failed. Run Engineer again." });
     }
@@ -102,7 +103,7 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>
           <p role="status">{state.result.lint?.status === "failed" ? "Lint failed" : state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
-          <p>Base commit: {state.result.commit}. {state.applied ? `Change applied to ${targetPath}; nothing was staged or committed. Run the project to see the change.` : "Original project files were not modified."}</p>
+          <p>Base commit: {state.result.commit}. {state.applied ? state.committed === true ? `Change applied to ${targetPath} and committed to the project's git history as Ensemble; nothing was pushed. The next change builds on it.` : state.committed === false ? `Change applied to ${targetPath} but it could not be committed. Commit it yourself before the next change, or the Engineer will not see it.` : `Change applied to ${targetPath}; nothing was staged or committed. Run the project to see the change.` : "Original project files were not modified."}</p>
           {state.result.applyToken && !state.applied && <button type="button" className="btn primary" disabled={state.busy} onClick={() => run("engineer.apply")}>Apply change</button>}
           {(state.result.attempts ?? 1) > 1 && <p>The Engineer took {state.result.attempts} attempts: each failed check was sent back to the model. This is the last one that could be checked.</p>}
           {state.result.lint && <><h4>Lint: {state.result.lint.status}</h4><pre>{state.result.lint.output}</pre></>}

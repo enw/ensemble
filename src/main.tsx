@@ -14,7 +14,7 @@ import { WorkspacePanel, type EngineerResult, type EngineerState } from "./Works
 
 declare global {
   interface Window {
-    localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean }> };
+    localEngineer: { run: (request: { folder: string; brief: string; targetPath: string }) => Promise<EngineerResult | null>; apply: (token: string) => Promise<{ applied: boolean; committed?: boolean }> };
     localPM: { ask: (turns: { role: "user" | "assistant"; content: string }[], folder: string | null) => Promise<PMReply> };
     projectFolder: { choose: () => Promise<Folder | null>; drop: (file: File) => Promise<Folder | null> };
     systemClipboard: { writeText: (text: string) => Promise<void> };

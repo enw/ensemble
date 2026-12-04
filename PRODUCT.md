@@ -55,7 +55,7 @@ The walking skeleton is built and the prototype has moved past it. [README.md](R
 | Brief says what changes, what stays the same, and how we'll know | **Working.** Every revision is kept and listed under its project. |
 | **Approve & build** tied to a revision | **Partly.** There is no approval of a brief as such; a native confirmation before each Engineer run names the folder, file and brief. |
 | One full-stack Engineer | **Narrow experiment.** It proposes a one-file change for a dependency-free Node project of any size up to 200 files, or for Ensemble itself, checks it offline in the macOS sandbox (lint, build, test; Ensemble's own checkout still uses Docker), tries again up to three times when a check fails, and applies it only after a second confirmation. |
-| Changes land somewhere safe to review | **Working, differently.** The Engineer works from committed HEAD and shows a diff; Apply writes one unstaged file and refuses if the project has moved. |
+| Changes land somewhere safe to review | **Working, differently.** The Engineer works from committed HEAD and shows a diff; Apply writes one file, commits just that file as Ensemble for a Node project so the next change builds on it, and refuses if the project has moved. |
 | Status, stop, and a PM-written handoff | **Not yet.** Results show what ran and whether it passed, but a run cannot be stopped and the PM does not report on it. |
 | Local history survives reopening the app | **Working.** Each project's conversation, briefs and folder are saved locally. Engineer results are not. |
 

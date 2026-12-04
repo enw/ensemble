@@ -77,8 +77,10 @@ const { execFileSync } = require('node:child_process');
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0 }); });
     assert.deepEqual(await apply(passed.applyToken), { applied: false });
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async (_window, options) => { globalThis.applyOptions = options; return { response: 1 }; }; });
-    assert.deepEqual(await apply(passed.applyToken), { applied: true });
-    assert.match((await app.evaluate(() => globalThis.applyOptions.detail)), /src\/index\.js/);
+    // For a Node project, Apply also commits the one file as Ensemble, and the dialog says so before it happens.
+    assert.deepEqual(await apply(passed.applyToken), { applied: true, committed: true });
+    assert.match((await app.evaluate(() => globalThis.applyOptions.detail)), /src\/index\.js.*committed to the project's git history as Ensemble \("engineer: apply a change"\).*nothing is pushed/s);
+    assert.deepEqual([git('log', '-1', '--format=%an|%s'), git('status', '--porcelain')], ['Ensemble|engineer: apply a change', '']);
     assert.equal(await fs.readFile(path.join(folder, 'src/index.js'), 'utf8'), 'tested\n');
     assert.equal(git('diff', '--cached', '--name-only'), '');
     assert.ok((await apply(passed.applyToken)).error);

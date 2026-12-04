@@ -106,6 +106,7 @@ export function nodeLane(tracked: string[]): Lane {
       return edited;
     },
     checks: 'mac-sandbox',
+    commitsApplied: true,
     tmpfs: '',
     // Every script parses, then the project's own linter and typechecker when it names them. These fail faster and say more than a test does.
     lint: {

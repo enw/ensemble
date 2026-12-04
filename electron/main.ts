@@ -8,10 +8,10 @@ import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 import { readState, writeState } from './saved-state';
 import { outsideControl } from './outside-control';
-import { describe, maxUntracked, setUp, setupNeeded } from './setup';
+import { commitFile, commitSubject, describe, maxUntracked, setUp, setupNeeded } from './setup';
 import { allowFolder, allowedFolders, codeContext } from './pm-context';
 
-const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean }>();
+const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean; /** Set when Apply also commits the file: the commit's subject. */ subject?: string }>();
 
 const approvedFolders = new WeakMap<Electron.WebContents, Set<string>>();
 
@@ -127,7 +127,7 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     if ((!candidate.lint || candidate.lint.status === 'passed') && candidate.build?.status === 'passed' && candidate.test?.status === 'passed') {
       const receipt = await makeReceipt(folder, root, candidate.commit, candidate.replacement, target, planned.lane.targets);
       const token = randomUUID();
-      receipts.set(event.sender, { token, receipt, busy: false });
+      receipts.set(event.sender, { token, receipt, busy: false, ...(planned.lane.commitsApplied ? { subject: commitSubject(brief) } : {}) });
       return { ...candidate, applyToken: token };
     }
     return candidate;
@@ -143,14 +143,16 @@ ipcMain.handle('engineer:apply', async (event, token: unknown) => {
   try {
     const result = await dialog.showMessageBox(window, {
       type: 'warning', title: 'Confirm Apply change', message: 'Apply the reviewed change?',
-      detail: `Folder: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, entry.receipt.targetPath)}\n\nOnly this file will be replaced. Nothing will be staged or committed.`,
+      detail: `Folder: ${path.basename(entry.receipt.folder)}\nPath: ${entry.receipt.folder}\nFile: ${path.join(entry.receipt.folder, entry.receipt.targetPath)}\n\n${entry.subject ? `Only this file will be replaced, and it will be committed to the project's git history as Ensemble ("${entry.subject}") so the next change builds on it. Nothing else is staged or committed, and nothing is pushed.` : 'Only this file will be replaced. Nothing will be staged or committed.'}`,
       buttons: ['Cancel', 'Apply change'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (result.response !== 1) return { applied: false };
     if (receipts.get(event.sender) !== entry) throw new Error('Receipt was superseded. Run Engineer again.');
     await applyReceipt(entry.receipt);
     if (receipts.get(event.sender) === entry) receipts.delete(event.sender);
-    return { applied: true };
+    // The file is written either way; if it cannot be committed the window says so, and the next run will ask for it to be.
+    const committed = entry.subject ? await commitFile(entry.receipt.folder, entry.receipt.targetPath, entry.subject).then(() => true, () => false) : undefined;
+    return { applied: true, ...(committed === undefined ? {} : { committed }) };
   } finally { entry.busy = false; applyBusy = false; }
 });
 

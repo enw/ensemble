@@ -83,6 +83,14 @@ export function describe(setup: Setup): string {
     : `This folder has ${setup.files} ${setup.files === 1 ? 'file' : 'files'} but no git history. Ensemble will start tracking it with git and commit the files as they are now, leaving out anything a .gitignore excludes.`;
 }
 
+/** The subject of the commit for an applied change: the brief's title, one line, kept short. */
+export const commitSubject = (brief: string) => `engineer: ${(/^Title: *(.+)$/m.exec(brief)?.[1] ?? 'apply a change').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 64)}`;
+
+/** Commit one tracked file, and only that file, as Ensemble. Anything else staged stays staged; hooks never run; nothing is pushed. */
+export async function commitFile(folder: string, file: string, subject: string): Promise<void> {
+  await git(folder, ...asEnsemble, 'commit', '--quiet', '--no-verify', '--only', '-m', subject, '--', file);
+}
+
 /** Make the folder a git repository with a first commit. Files are created only in an empty folder, and never overwritten. */
 export async function setUp(folder: string, setup: Setup): Promise<void> {
   if (setup.kind === 'untracked' && setup.files > maxUntracked) throw new Error('Too many files to commit without a history.');

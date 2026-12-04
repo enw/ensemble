@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { rootIdentity, makeReceipt: make, applyReceipt } = require('../dist-electron/apply.js');
+const { commitFile, commitSubject } = require('../dist-electron/setup.js');
 const allowed = ['src/index.js', 'src/WorkspacePanel.tsx', 'src/../package.json', 'package.json', 'src/nested/file.js'];
 const makeReceipt = (folder, root, commit, replacement, target = 'src/index.js') => make(folder, root, commit, replacement, target, allowed);
 
@@ -55,6 +56,21 @@ const makeReceipt = (folder, root, commit, replacement, target = 'src/index.js')
     r = await receipt();
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'new head');
     await assert.rejects(applyReceipt(r), /HEAD/);
+
+    // The second change in a row: left uncommitted, the first one makes the next Apply refuse with a message that says what to do;
+    // committed, the next run starts from it and applies cleanly, and only that file is committed.
+    await fs.writeFile(file, 'original\n'); git('reset', '-q', '--hard');
+    const head = () => git('rev-parse', 'HEAD');
+    const next = async (text) => make(folder, await rootIdentity(folder), head(), text, 'src/index.js', allowed);
+    await applyReceipt(await next('first\n'));
+    await assert.rejects(applyReceipt(await next('second\n')), /commit or discard them/);
+    await fs.writeFile(path.join(folder, 'src/other.txt'), 'unrelated\n'); git('add', 'src/other.txt');
+    await commitFile(folder, 'src/index.js', commitSubject('Title: Print a greeting\nChanges: x'));
+    assert.deepEqual([git('log', '-1', '--format=%an|%s'), git('status', '--porcelain', '--', 'src/index.js'), git('diff', '--cached', '--name-only')], ['Ensemble|engineer: Print a greeting', '', 'src/other.txt']);
+    await applyReceipt(await next('second\n'));
+    assert.equal(await fs.readFile(file, 'utf8'), 'second\n');
+    assert.equal(commitSubject('no title here'), 'engineer: apply a change');
+    assert.equal(commitSubject('Title: a\u0007b\nrest'), 'engineer: a b');
     console.log('Apply filesystem tests passed');
   } finally { await fs.rm(outer, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

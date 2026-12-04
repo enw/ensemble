@@ -40,7 +40,7 @@ async function validate(receipt: Receipt) {
   const dir = await lstat(path.join(folder, 'src'));
   const target = await lstat(path.join(folder, targetPath));
   if (!dir.isDirectory() || dir.isSymbolicLink() || !target.isFile() || target.isSymbolicLink() || target.nlink !== 1 || !same(dir, receipt.src) || !same(target, receipt.target)) throw new Error('Unsafe or replaced src directory or target.');
-  if (!(await readFile(path.join(folder, targetPath))).equals(baseline)) throw new Error(`The working ${targetPath} changed.`);
+  if (!(await readFile(path.join(folder, targetPath))).equals(baseline)) throw new Error(`The working ${targetPath} has changes that are not in the commit the Engineer used; commit or discard them`);
   return { dir, target };
 }
 

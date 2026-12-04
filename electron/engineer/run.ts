@@ -35,6 +35,8 @@ export type Lane = {
   request(brief: string, texts: string[], files: string[], failure?: Failure): LaneRequest | Promise<LaneRequest>;
   /** Turn the model reply into the full replacement, or throw. */
   applyEdit(source: string, reply: unknown, target: string): string | Promise<string>;
+  /** Whether Apply also commits the file it writes, so the next run builds on it. Not for a checkout the user develops in. */
+  commitsApplied: boolean;
   /** Where the checks run: confined by the macOS sandbox, or in a Docker container with the image `verify` names. */
   checks: 'mac-sandbox' | 'container';
   tmpfs: string;

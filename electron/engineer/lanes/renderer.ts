@@ -64,6 +64,7 @@ export const rendererLane: Lane = {
     return image;
   },
   checks: 'container',
+  commitsApplied: false,
   maxSource: 48 * 1024,
   disclosed: (target) => [target],
   request: (brief, [source], _files, failure) => ({

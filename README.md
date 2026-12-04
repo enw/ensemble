@@ -239,9 +239,9 @@ Open a brief the PM wrote, choose a folder, and select **Implement this**. After
 
 Progress and results stay with their brief if you switch projects and come back, until the folder changes or you start fresh.
 
-If both checks pass, **Apply change** asks for separate confirmation, then replaces that one file with exactly the tested bytes. It does not stage or commit.
+If both checks pass, **Apply change** asks for separate confirmation, then replaces that one file with exactly the tested bytes. For a Node project (lane 1) it then commits that file, and only that file, to the project's git history as Ensemble, with the brief's title as the subject (`engineer: Print a greeting`), so the next change builds on it; the dialog says so before anything is written. Nothing else is staged or committed, hooks never run, and nothing is pushed. If the commit fails the file is still written and Workspace says so. For Ensemble's own checkout (lane 2) Apply stages and commits nothing.
 
-Apply refuses when HEAD has moved, the target file has staged or working changes, the folder was replaced, or the path is unsafe. Run the Engineer again after reviewing the project. Receipts are single-use, tied to the window and gone at restart. The write is an atomic rename, which reduces but cannot remove the risk of racing an external change, so avoid editing the project during Apply.
+Apply refuses when HEAD has moved, the target file has staged or working changes (for example a change applied earlier that was never committed: commit or discard it first), the folder was replaced, or the path is unsafe. Run the Engineer again after reviewing the project. Receipts are single-use, tied to the window and gone at restart. The write is an atomic rename, which reduces but cannot remove the risk of racing an external change, so avoid editing the project during Apply.
 
 The Engineer accepts two project shapes, called lanes.
 
