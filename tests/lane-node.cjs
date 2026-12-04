@@ -84,7 +84,8 @@ const { nodeLane } = require('../dist-electron/engineer/lanes/node.js');
     // A failing test fails the run, and a project with no build script simply has nothing to build.
     replacement = "module.exports = 'wrong';\n";
     const failed = await run(planned, 'Change old to new.', { model });
-    assert.deepEqual([failed.build.status, failed.test.status, failed.attempts], ['passed', 'failed', 1]);
+    // The fake model repeats itself, so the two further tries are refused without being checked, and are still counted.
+    assert.deepEqual([failed.build.status, failed.test.status, failed.attempts], ['passed', 'failed', 3]);
 
     // A replacement that does not parse fails the lint before anything runs, and the model is told why and tries again.
     const broken = "module.exports = 'new;\n";
@@ -109,7 +110,7 @@ const { nodeLane } = require('../dist-electron/engineer/lanes/node.js');
     await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { lint: 'echo linted', typecheck: 'echo typed && exit 3', test: 'true' } })); git('add', 'package.json'); commit('lint scripts');
     const linted = await run(await plan(root, 'src/index.js', trustedRoot), 'Change old to new.', { model });
     assert.match(linted.lint.output, /linted[^]*typed/);
-    assert.deepEqual([linted.lint.status, linted.build.status, linted.attempts], ['failed', 'not_run', 1]);
+    assert.deepEqual([linted.lint.status, linted.build.status, linted.attempts], ['failed', 'not_run', 3]);
     replacement = "module.exports = 'new';\n";
     await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { test: "node -e \"if (require('./src/index.js') !== 'new') process.exit(1)\"" } })); git('add', 'package.json'); commit('no build script');
     const unbuilt = await run(await plan(root, 'src/index.js', trustedRoot), 'Change old to new.', { model });

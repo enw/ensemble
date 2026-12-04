@@ -43,7 +43,7 @@ export type Lane = {
 };
 
 export type Plan = { folder: string; target: string; disclosure: string; lane: Lane };
-/** `lint` is there when the lane has static checks. `attempts` counts the model's tries; only the last one is reported. */
+/** `lint` is there when the lane has static checks. `attempts` counts the model's tries; only the last one that reached the checks is reported. */
 export type EngineerResult = { commit: string; replacement: string; diff: string; lint?: Check; build: Check; test: Check; targetPath: string; attempts: number };
 export type Dependencies = { sandbox: Sandbox; model: LocalModel };
 
@@ -152,7 +152,9 @@ export async function run({ folder, target, lane }: Plan, brief: string, depende
     let last: Awaited<ReturnType<typeof attempt>> | undefined;
     let failure: Failure | undefined;
     let unusable: Unusable | undefined;
+    let tried = 0;
     for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts++) {
+      tried = attempts;
       try {
         last = await attempt(attempts, failure);
       } catch (error) {
@@ -168,7 +170,8 @@ export async function run({ folder, target, lane }: Plan, brief: string, depende
       failure = { reply: last.reply, replacement, check: failed[0], output: failed[1]!.output.slice(-MAX_FAILURE_OUTPUT) };
     }
     if (!last) throw new Error(unusable!.message);
-    return last.result;
+    // Every try is counted, including later ones whose replies could not be used.
+    return { ...last.result, attempts: tried };
   } finally {
     await rm(outer, { recursive: true, force: true, maxRetries: 3 });
   }

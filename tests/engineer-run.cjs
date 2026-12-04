@@ -112,7 +112,8 @@ const { inMemoryModel } = require('../dist-electron/local-model.js');
 
     // A reply that cannot be used, or that repeats the change that just failed, is told to the model like a failed check and does not lose the result before it.
     tries('one\n', 'one\n', ' \n');
-    assert.deepEqual([(await attempt('Change old to new.')).replacement, requests.length, steps.length], ['one\n', 3, 1]);
+    const repeated = await attempt('Change old to new.');
+    assert.deepEqual([repeated.replacement, repeated.attempts, requests.length, steps.length], ['one\n', 3, 3, 1]);
     assert.deepEqual(asked().slice(1).map((failure) => [failure.check, failure.output]), [['lint', 'lint'], ['reply', 'This is the same change that already failed its checks; make a different one.']]);
     failing = () => undefined;
     tries(' \n', 'two\n');
