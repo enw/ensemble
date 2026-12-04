@@ -23,37 +23,41 @@ const { execFileSync } = require('node:child_process');
       globalThis.calls = [];
       engine.run = async (plan, brief) => { globalThis.calls.push([plan.folder, plan.target, brief]); return { synthetic: true }; };
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-      dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 0 }; };
+      globalThis.asked = 0;
+      dialog.showMessageBox = async (_window, options) => { globalThis.asked++; globalThis.confirmOptions = options; return { response: 1 }; };
     }, folder);
     const invoke = (request) => page.evaluate(async (request) => {
       try { return { result: await window.localEngineer.run(request) }; }
       catch (error) { return { error: error.message }; }
     }, request);
     const targetPath = 'src/index.js';
+    // A run for a folder that was never chosen is refused.
     assert.ok((await invoke({ folder, brief: 'change', targetPath })).error);
+    // Choosing a folder asks once, with everything the folder will be used for.
     assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, [targetPath]);
+    assert.equal(await app.evaluate(() => globalThis.asked), 1);
+    const options = await app.evaluate(() => globalThis.confirmOptions);
+    assert.equal(options.title, 'Use this folder');
+    assert.ok(options.detail.includes(folder) && options.detail.includes(path.basename(folder)));
+    assert.match(options.detail, /PM is sent the names of the folder's committed files/);
+    assert.match(options.detail, /Engineer sends the brief and one committed file to the model.*offline in a sandbox that cannot read your other files/s);
+    assert.match(options.detail, /only to local Ollama.*Applying a change to your files still asks first/s);
     assert.ok((await invoke({ folder, brief: 'change', targetPath, extra: true })).error);
     assert.ok((await invoke({ folder, brief: 'change' })).error);
     assert.ok((await invoke({ folder, brief: 'change', targetPath: 'test/index.js' })).error);
     assert.ok((await invoke({ folder, brief: ' ', targetPath })).error);
-    assert.equal((await invoke({ folder, brief: 'change', targetPath })).result, null);
-    const options = await app.evaluate(() => globalThis.confirmOptions);
-    assert.ok(options.detail.includes(folder));
-    assert.ok(options.detail.includes('Brief:\nchange\n'));
-    assert.ok(options.detail.includes(path.basename(folder)));
-    assert.match(options.detail, /brief.*committed target \(src\/index\.js\).*sent to local Ollama/i);
-    assert.match(options.detail, /lint, typecheck, build and test scripts will run on this Mac inside the macOS sandbox/i);
     assert.equal((await app.evaluate(() => globalThis.calls)).length, 0);
-    await app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = () => new Promise((resolve) => { globalThis.confirm = resolve; });
+    // That was the folder's consent: a run goes ahead with no dialog of its own, and so does the next, but only one at a time.
+    await app.evaluate(({ app }) => {
+      const engine = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/engineer/run.js');
+      engine.run = (plan, brief) => new Promise((resolve) => { globalThis.calls.push([plan.folder, plan.target, brief]); globalThis.finishRun = () => resolve({ synthetic: true }); });
     });
     const pending = invoke({ folder, brief: 'change', targetPath });
-    await app.evaluate(() => new Promise((resolve) => {
-      const wait = () => globalThis.confirm ? resolve() : setTimeout(wait, 10); wait();
-    }));
+    await app.evaluate(() => new Promise((resolve) => { const wait = () => globalThis.finishRun ? resolve() : setTimeout(wait, 10); wait(); }));
     assert.ok((await invoke({ folder, brief: 'other', targetPath })).error);
-    await app.evaluate(() => globalThis.confirm({ response: 1 }));
+    await app.evaluate(() => globalThis.finishRun());
     assert.deepEqual((await pending).result, { synthetic: true });
+    assert.equal(await app.evaluate(() => globalThis.asked), 1);
     assert.deepEqual(await app.evaluate(() => globalThis.calls), [[folder, 'src/index.js', 'change']]);
     await app.evaluate(({ app, dialog }, commit) => {
       const engine = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('./dist-electron/engineer/run.js');
@@ -89,7 +93,7 @@ const { execFileSync } = require('node:child_process');
       const req = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
       req('./dist-electron/engineer/run.js').run = async (plan, brief) => { globalThis.selfArgs = [plan.folder, plan.target, brief]; return { synthetic: 'self' }; };
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
-      dialog.showMessageBox = async (_window, options) => { globalThis.confirmOptions = options; return { response: 1 }; };
+      dialog.showMessageBox = async (_window, options) => { globalThis.asked++; globalThis.confirmOptions = options; return { response: 1 }; };
       return root;
     });
     assert.deepEqual((await page.evaluate(() => window.projectFolder.choose())).targets, ['src/main.tsx', 'src/ProjectPanel.tsx', 'src/WorkspacePanel.tsx', 'src/Layout.tsx', 'src/Navigation.tsx', 'src/style.css']);
@@ -98,7 +102,8 @@ const { execFileSync } = require('node:child_process');
     assert.ok((await invoke({ folder: selfFolder, brief: 'change', targetPath: '../package.json' })).error);
     assert.deepEqual((await invoke({ folder: selfFolder, brief: 'change', targetPath: 'src/WorkspacePanel.tsx' })).result, { synthetic: 'self' });
     assert.deepEqual(await app.evaluate(() => globalThis.selfArgs), [selfFolder, 'src/WorkspacePanel.tsx', 'change']);
-    assert.match((await app.evaluate(() => globalThis.confirmOptions.detail)), /committed src\/WorkspacePanel\.tsx.*local Ollama/s);
+    // Ensemble's own checkout is agreed to like any other folder: once, when it was chosen.
+    assert.equal(await app.evaluate(() => globalThis.asked), 2);
     console.log('Engineer IPC tests passed');
   } finally { await app.close(); await fs.rm(folder, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

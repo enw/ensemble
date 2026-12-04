@@ -106,7 +106,9 @@ Select the 📁 button at the top of the project, or drop exactly one folder any
 
 Every project that talks to the PM works in a folder, and that folder is always tracked by git. Until a folder is chosen the message box cannot send, and the first suggested next step is **Choose a folder**. The two sample projects are scripted and have no folder.
 
-When you choose a folder, Ensemble checks whether it has a git commit. If it does, nothing is changed. If it does not, Ensemble asks first and then sets it up:
+**One consent per folder.** When you choose a folder, one dialog asks whether Ensemble may use it. It names the folder and says everything the folder will be used for: setting it up (below) if it needs that, what the PM is told about its code, and what the Engineer sends to the model and runs there. Agree and Ensemble remembers it for that folder, so no message and no Engineer run asks again. Cancel and the project has no folder and nothing is touched. Applying a change to your files still asks first, every time.
+
+If the folder has no git commit, that same dialog says it will be set up:
 
 | The folder | What setting up does |
 |---|---|
@@ -114,9 +116,9 @@ When you choose a folder, Ensemble checks whether it has a git commit. If it doe
 | Has files but no git history | Starts git and commits the files as they are, leaving out anything a `.gitignore` excludes. No file is changed. |
 | Has more than 500 files and no git history | Nothing. Ensemble asks you to commit it yourself, since it is probably missing a `.gitignore`. |
 
-Declining leaves the project without that folder and the folder untouched. The commit is made as "Ensemble", because Ensemble runs git without your personal configuration, and git hooks do not run. Nothing is pushed.
+The commit is made as "Ensemble", because Ensemble runs git without your personal configuration, and git hooks do not run. Nothing is pushed.
 
-**Letting the PM read the folder.** The first time you send a message in a project, Ensemble asks whether the PM may read that project's folder. If you agree, every message to the PM goes with a short set of facts gathered from the folder's last commit:
+**What the PM is told.** Once you have agreed to a folder, every message to the PM goes with a short set of facts gathered from the folder's last commit:
 
 - the names of its committed files, up to 120, leaving out lock files, images and generated or vendored directories;
 - up to 24 committed lines that contain words from your last two messages, each cut to 160 characters.
@@ -190,7 +192,7 @@ What to know before turning it on:
 
 - **It can read everything in Ensemble**: conversations, briefs and folder paths. It cannot read the files in a folder.
 - **It can run any command**, including deleting a project. It is not asked "are you sure?", because nobody may be there to answer; those changes can be undone.
-- **Engineer runs and Apply still stop at the native consent dialog**, which only you can answer.
+- **Choosing a folder and Apply still stop at a native consent dialog**, which only you can answer. In a folder you have already agreed to, an agent can start an Engineer run: that sends the brief and a file to the local model and runs the checks in the sandbox, and writes nothing.
 - **It listens on this computer only**, at `127.0.0.1`, and refuses any request without the secret token. Web pages are refused outright.
 - **The token is never shown**, only copied with the connection command. It is stored in `outside-control.json` in the app's user data directory, readable only by your account.
 - **Turning it off** stops the server immediately and retires the token, so an old connection cannot come back. The choice is remembered between launches.
@@ -203,16 +205,16 @@ Ensemble asks before anything consequential happens, and tells you what will be 
 | When | What is read | Where it goes |
 |---|---|---|
 | You send a message to the PM | The conversation | Local Ollama at `127.0.0.1:11434` |
-| You have let the PM read the folder | Committed file names, committed lines matching your request, and the names and line numbers of the functions, classes and types in up to six matching JavaScript or TypeScript files | Local Ollama, with that message |
+| You have agreed to use the folder | Committed file names, committed lines matching your request, and the names and line numbers of the functions, classes and types in up to six matching JavaScript or TypeScript files | Local Ollama, with that message |
 | You choose a folder | Whether it has a git commit, and how many files it holds | Nowhere |
-| You confirm **Set up folder** | Nothing more | Starter files (empty folder only) and a first git commit, in that folder |
-| You confirm an Engineer run | The brief and the committed target files. If a check fails, the model's own failed attempt and the last 2,000 characters the check printed, for up to two more attempts | Local Ollama, then offline Docker containers |
+| You agree to use the folder | Nothing more | Starter files (empty folder only) and a first git commit, in that folder; the folder is remembered as agreed |
+| You select **Implement** in an agreed folder | The brief and the committed target files. If a check fails, the model's own failed attempt and the last 2,000 characters the check printed, for up to two more attempts | Local Ollama, then the project's own checks, offline in a sandbox |
 | You confirm **Apply change** | The tested replacement | One file in your folder |
 | You select **Copy brief** | That brief's text | The system clipboard |
 | Outside control is on and an agent asks | Projects, conversations, briefs, folder paths | That agent, on this computer |
 
 - **The model endpoint is fixed.** A numeric loopback address, model `qwen3.5:4b`, no proxy or redirect support, and no provider configuration.
-- **Consent is native and specific.** Setting up a folder, letting the PM read a folder, Engineer runs and Apply each show their own operating-system dialog naming the folder and what will happen.
+- **Consent is native and specific.** Choosing a folder shows one operating-system dialog naming the folder and everything it will be used for (setting it up, what the PM is told, what the Engineer sends and runs), asked once per folder. Apply shows its own dialog every time, since it is the step that changes your files. A run in an agreed folder writes nothing, sends only to local Ollama and runs confined, so it does not ask.
 - **The clipboard is write-only.** Copy brief is the only thing that touches it; nothing reads it.
 - **The interface is sandboxed.** It has no direct access to files, processes or the network, and reaches the operating system only through a few narrow, validated requests.
 
@@ -227,9 +229,9 @@ The workspace is saved automatically and restored at launch: your theme choice, 
 
 ## The Engineer
 
-> **Experimental and narrow.** This is not a general implementation or approval workflow, and not a validator for untrusted repositories. Review the project and its scripts before consenting to a run.
+> **Experimental and narrow.** This is not a general implementation or approval workflow, and not a validator for untrusted repositories. Review the project and its scripts before agreeing to use its folder.
 
-Open a brief the PM wrote, choose a folder, and select **Implement this**. After you confirm, the Engineer:
+Open a brief the PM wrote, choose a folder, and select **Implement this**. In a folder you have agreed to, the Engineer then:
 
 1. Takes a snapshot of the folder's **committed HEAD**. Uncommitted edits are ignored and your repository is not modified.
 2. Scans the brief and those files for anything that looks like a secret, and stops before any model request if it finds one.

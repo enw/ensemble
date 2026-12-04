@@ -8,7 +8,7 @@ import { applyReceipt, makeReceipt, rootIdentity, type Receipt } from './apply';
 import { randomUUID } from 'node:crypto';
 import { readState, writeState } from './saved-state';
 import { outsideControl } from './outside-control';
-import { commitFile, commitSubject, describe, maxUntracked, setUp, setupNeeded } from './setup';
+import { commitFile, commitSubject, describe, maxUntracked, setUp, setupNeeded, type Setup } from './setup';
 import { allowFolder, allowedFolders, codeContext } from './pm-context';
 
 const receipts = new WeakMap<Electron.WebContents, { token: string; receipt: Receipt; busy: boolean; /** Set when Apply also commits the file: the commit's subject. */ subject?: string }>();
@@ -39,6 +39,38 @@ async function directory(candidate: unknown) {
   } catch { throw new Error('Choose an existing folder, not a file.'); }
 }
 
+const allowedFile = () => path.join(app.getPath('userData'), 'pm-folders.json');
+// A folder the user declined is not asked about again, by a message or a run, until the next launch or until they choose it again.
+const declined = new Set<string>();
+/**
+ * The one consent for a folder: it covers setting the folder up if it needs it, what the PM is told about its code and
+ * what the Engineer sends and runs there. It is asked once and remembered in a file only the main process writes, so a
+ * run does not ask again; applying a change to the user's files still has its own dialog. Choosing the folder asks
+ * explicitly; anything else only asks for a folder that was never agreed to.
+ */
+async function consent(window: BrowserWindow, folder: { name: string; path: string }, setup?: Setup, explicit = false): Promise<boolean> {
+  if (!setup && (await allowedFolders(allowedFile())).includes(folder.path)) return true;
+  if (!explicit && declined.has(folder.path)) return false;
+  const result = await dialog.showMessageBox(window, {
+    type: 'question', title: 'Use this folder', message: 'Use this folder?',
+    detail: `Folder: ${folder.name}\nPath: ${folder.path}\n\n${setup ? `${describe(setup)}\nThe commit is made as “Ensemble” and nothing is pushed anywhere.\n\n` : ''}Ensemble will then work in this folder without asking again:\n\n` +
+      "• The PM is sent the names of the folder's committed files, the committed lines that match your request and what the matching files define.\n" +
+      '• When you implement a brief, the Engineer sends the brief and one committed file to the model, and the end of a failed check\'s output when it tries again. The project\'s own scripts then run offline in a sandbox that cannot read your other files.\n' +
+      "• All of it goes only to local Ollama on this computer. Secret-looking lines are left out, and the folder's name and path are never sent.\n\n" +
+      'Applying a change to your files still asks first.',
+    buttons: ['Cancel', setup ? 'Set up and use folder' : 'Use this folder'], defaultId: 1, cancelId: 0, noLink: true,
+  });
+  if (result.response !== 1) { declined.add(folder.path); return false; }
+  declined.delete(folder.path);
+  if (setup) {
+    const current = await directory(folder.path);
+    if (current.path !== folder.path) throw new Error('The folder has changed.');
+    await setUp(folder.path, setup);
+  }
+  await allowFolder(allowedFile(), folder.path);
+  return true;
+}
+
 /**
  * A project's folder is always tracked by git with at least one commit. A folder that is not gets set up first, after
  * the user agrees; declining leaves the project without that folder.
@@ -53,18 +85,7 @@ async function chosen(window: BrowserWindow, sender: Electron.WebContents, folde
     });
     return null;
   }
-  if (setup) {
-    const result = await dialog.showMessageBox(window, {
-      type: 'question', title: 'Set up folder', message: 'Set up this folder?',
-      detail: `Folder: ${folder.name}\nPath: ${folder.path}\n\n${describe(setup)}\n\nThe commit is made as “Ensemble” and nothing is pushed anywhere.`,
-      buttons: ['Cancel', 'Set up folder'], defaultId: 1, cancelId: 0, noLink: true,
-    });
-    if (result.response !== 1) return null;
-    const current = await directory(folder.path);
-    if (current.path !== folder.path) throw new Error('The folder has changed.');
-    await setUp(folder.path, setup);
-  }
-  return approveFolder(sender, folder);
+  return await consent(window, folder, setup, true) ? approveFolder(sender, folder) : null;
 }
 
 ipcMain.handle('folder:choose', async (event) => {
@@ -112,15 +133,9 @@ ipcMain.handle('engineer:run', async (event, payload: unknown) => {
     const current = await directory(folder);
     if (current.path !== folder) throw new Error('The folder has changed.');
     const planned = await plan(current.path, targetPath, app.getAppPath()).catch(() => { throw new Error('Invalid engineer request.'); });
-    const { target, disclosure } = planned;
-    const result = await dialog.showMessageBox(window, {
-      type: 'warning', title: 'Confirm Engineer run',
-      message: 'Run Engineer on this folder?', detail: `Folder: ${current.name}\nPath: ${current.path}\n\nBrief:\n${brief}\n\nTarget: ${target}\n\n${disclosure}`,
-      buttons: ['Cancel', 'Run Engineer'], defaultId: 0, cancelId: 0, noLink: true,
-    });
-    if (result.response !== 1) return null;
-    const confirmed = await directory(folder);
-    if (confirmed.path !== folder) throw new Error('The folder has changed.');
+    const { target } = planned;
+    // Pressing Implement is the request; the folder's own consent (asked once) covers what a run sends and runs.
+    if (!(await consent(window, current))) return null;
     receipts.delete(event.sender);
     const root = await rootIdentity(folder);
     const candidate = await run(planned, brief);
@@ -162,21 +177,9 @@ ipcMain.handle('clipboard:write', (event, text: unknown) => {
   clipboard.writeText(text);
 });
 
-// Folders the user declined to let the PM read are not asked about again until the next launch.
-const unread = new Set<string>();
 /** What the PM may be told about the folder's code, once the user has agreed to that for this folder. */
 async function contextFor(window: BrowserWindow, folder: string, request: string): Promise<string | undefined> {
-  if (unread.has(folder)) return undefined;
-  const file = path.join(app.getPath('userData'), 'pm-folders.json');
-  if (!(await allowedFolders(file)).includes(folder)) {
-    const result = await dialog.showMessageBox(window, {
-      type: 'question', title: 'Let the PM read this folder', message: 'Let the PM read this folder?',
-      detail: `Folder: ${path.basename(folder)}\nPath: ${folder}\n\nWith each message, Ensemble will send the PM the names of this folder's committed files and the committed lines that match words in your request. They go only to local Ollama on this computer. The folder's own name and path are not sent, and lines that look like secrets are left out.\n\nEnsemble remembers a yes for this folder.`,
-      buttons: ['Not now', 'Let the PM read'], defaultId: 1, cancelId: 0, noLink: true,
-    });
-    if (result.response !== 1) { unread.add(folder); return undefined; }
-    await allowFolder(file, folder);
-  }
+  if (!(await consent(window, { name: path.basename(folder), path: folder }))) return undefined;
   // A folder that cannot be read just now is no reason to refuse the conversation.
   return codeContext(folder, request).catch(() => undefined);
 }

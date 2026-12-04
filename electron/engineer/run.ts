@@ -19,8 +19,6 @@ class Unusable extends Error { constructor(message: string, readonly reply: unkn
 export type Lane = {
   /** Files the Engineer may replace; each must sit directly inside src. Empty when the folder is not a shape the lane supports. */
   targets: readonly string[];
-  /** Shown in the consent dialog before anything is read or sent. */
-  disclosure(target: string): string;
   /** When set, replaces any snapshot or verification error. */
   unsupported?: string;
   /** Committed files copied into the disposable snapshot. */
@@ -46,7 +44,7 @@ export type Lane = {
   test: Step;
 };
 
-export type Plan = { folder: string; target: string; disclosure: string; lane: Lane };
+export type Plan = { folder: string; target: string; lane: Lane };
 /** `lint` is there when the lane has static checks. `attempts` counts the model's tries; only the last one that reached the checks is reported. */
 export type EngineerResult = { commit: string; replacement: string; diff: string; lint?: Check; build: Check; test: Check; targetPath: string; attempts: number };
 export type Dependencies = { sandbox: Sandbox; model: LocalModel };
@@ -101,11 +99,11 @@ export async function targets(folder: string, trustedRoot: string): Promise<read
   return (await laneFor(folder, trustedRoot)).targets;
 }
 
-/** Decide what a run would touch and disclose, before asking for consent. Reads only the names of the project's committed files. */
+/** Decide what a run would touch, before it starts. Reads only the names of the project's committed files. */
 export async function plan(folder: string, target: unknown, trustedRoot: string): Promise<Plan> {
   const lane = await laneFor(folder, trustedRoot);
   if (typeof target !== 'string' || !lane.targets.includes(target)) throw new Error('Invalid target.');
-  return { folder, target, disclosure: `${lane.disclosure(target)} If a check fails, the end of its output is sent to local Ollama for another attempt, up to ${MAX_ATTEMPTS} in all.`, lane };
+  return { folder, target, lane };
 }
 
 /** Propose and check one replacement against committed HEAD in a disposable snapshot. Never modifies the project. */

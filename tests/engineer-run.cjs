@@ -15,7 +15,6 @@ const { inMemoryModel } = require('../dist-electron/local-model.js');
   let image = 'fake:image';
   const lane = {
     targets: ['src/a.txt'],
-    disclosure: () => 'disclosure',
     snapshotFiles: async () => ['src/a.txt', 'notes/b.txt'],
     verify: async () => { verified++; return image; },
     maxSource: 64,
@@ -26,7 +25,7 @@ const { inMemoryModel } = require('../dist-electron/local-model.js');
     build: { script: 'build' },
     test: { script: 'test' },
   };
-  const plan = { folder: root, target: 'src/a.txt', disclosure: 'disclosure', lane };
+  const plan = { folder: root, target: 'src/a.txt', lane };
   let reply = { text: 'new\n' };
   const model = inMemoryModel(() => typeof reply === 'function' ? reply() : reply);
   const { requests } = model;

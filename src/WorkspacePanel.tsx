@@ -99,6 +99,7 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
         {folder && folder.targets.length === 0 && <p>The Engineer cannot work in this folder yet. It needs a committed Node project with no dependencies, a test script, and a source file directly inside src.</p>}
         {folder && folder.targets.length > 1 && <label>Target file <select value={targetPath} disabled={state.busy} onChange={(event) => { const target = event.target.value; execute({ id: "engineer.target", group: "Engineer", title: `Target file: ${target}`, run: () => onEngineer?.({ targetPath: target }) }); }}>{folder.targets.map((target) => <option key={target} value={target}>{target}</option>)}</select></label>}
         <button type="button" className="btn primary" disabled={!folder?.targets.length || state.busy} onClick={() => run("engineer.implement")}>Implement this</button>
+        {folder?.targets.length ? <p className="document-empty">Implementing sends this brief and the target file to local Ollama and checks the change offline in a sandbox. Nothing in your folder is written until you apply it.</p> : null}
         {state.busy && <p role="status">{state.result ? "Applying change…" : "Building candidate…"}</p>}
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>

@@ -46,7 +46,6 @@ export function nodeLane(tracked: string[]): Lane {
   const tests = first(tracked.filter((file) => test.test(file)), /\/index\./).slice(0, MAX_TESTS);
   return {
     targets,
-    disclosure: (target) => `The brief, the committed target (${target})${tests.length ? `, tests (${tests.join(', ')})` : ''} and package.json will be sent to local Ollama. The project's lint, typecheck, build and test scripts will run on this Mac inside the macOS sandbox: no network, writing only to a temporary folder, and unable to read your other files.`,
     unsupported: 'Unsupported project: the Engineer needs a committed Node project with no dependencies, a test script in package.json, a source file directly inside src, and at most 200 text files.',
     async snapshotFiles(root, commit) {
       const now = await committedNames(root, commit);

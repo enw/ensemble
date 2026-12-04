@@ -50,7 +50,6 @@ function applyEdit(source: string, value: unknown): string {
 /** The running Ensemble checkout: one exact edit to an allowlisted renderer file, built and smoke tested offline. */
 export const rendererLane: Lane = {
   targets,
-  disclosure: (target) => `The brief and committed ${target} will be sent to local Ollama. A committed renderer snapshot will be built and smoke tested offline in Docker; no feature-specific tests are guaranteed.`,
   // The whole main process is snapshotted so both TypeScript projects typecheck in the container.
   async snapshotFiles(root, commit) {
     const electron = (await git(root, 'ls-tree', '-r', '--name-only', commit, '--', 'electron')).toString('utf8').split('\n').filter(Boolean);

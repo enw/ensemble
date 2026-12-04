@@ -70,7 +70,6 @@ const { dockerSandbox, macSandbox, macSandboxWith } = require('../dist-electron/
     await assert.rejects(plan(root, 'test/index.js', trustedRoot), /Invalid target/);
     await assert.rejects(plan(root, undefined, trustedRoot), /Invalid target/);
     const planned = await plan(root, 'src/index.js', trustedRoot);
-    assert.match(planned.disclosure, /target \(src\/index\.js\), tests \(test\/index\.js\) and package\.json will be sent to local Ollama.*If a check fails.*up to 3 in all/);
 
     // The model sees the target, the tests and package.json; the whole committed project is there for the checks.
     const result = await run(planned, 'Change old to new.', { model });

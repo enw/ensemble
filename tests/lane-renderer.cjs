@@ -25,7 +25,6 @@ const { rendererLane, rendererImageId } = require('../dist-electron/engineer/lan
     await assert.rejects(plan(root, '../package.json', root), /Invalid target/);
     await assert.rejects(plan(root, 'electron/main.ts', root), /Invalid target/);
     const planned = await plan(root, 'src/WorkspacePanel.tsx', root);
-    assert.match(planned.disclosure, /committed src\/WorkspacePanel\.tsx.*local Ollama/);
     await assert.rejects(run(planned, ''), /Invalid brief/);
 
     // The snapshot carries every committed main-process file, so both TypeScript projects typecheck.

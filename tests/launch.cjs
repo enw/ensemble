@@ -10,10 +10,10 @@ exports.launch = async (userData) => {
     process.on('exit', () => fs.rmSync(userData, { recursive: true, force: true }));
   }
   const app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`] });
-  // Until a test says otherwise, a folder that needs setting up is set up and the PM is not let into it, without showing either native prompt.
+  // Until a test says otherwise, the one consent for a folder (setting it up if needed, the PM, the Engineer) is given without showing the native prompt.
   await app.evaluate(({ dialog }) => {
     const real = dialog.showMessageBox;
-    const answers = { 'Set up folder': 1, 'Let the PM read this folder': 0 };
+    const answers = { 'Use this folder': 1 };
     dialog.showMessageBox = async (...args) => { const asked = args.find((arg) => arg?.title in answers); return asked ? { response: answers[asked.title] } : real.apply(dialog, args); };
   });
   return app;
