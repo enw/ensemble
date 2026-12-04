@@ -6,8 +6,9 @@ const path = require('node:path');
 const { plan, run, targets } = require('../dist-electron/engineer/run.js');
 const { inMemoryModel } = require('../dist-electron/local-model.js');
 const { nodeLane } = require('../dist-electron/engineer/lanes/node.js');
+const { dockerSandbox, macSandbox, macSandboxWith } = require('../dist-electron/engineer/sandbox.js');
 
-// The Node lane end to end against real Docker (node:26-bookworm-slim), with a fake model.
+// The Node lane end to end inside the macOS sandbox, with a fake model, and the sandbox's confinement on its own.
 (async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-node-lane-test-')));
   const git = (...args) => execFileSync('/usr/bin/git', ['-C', root, ...args], { stdio: 'ignore' });
@@ -81,6 +82,32 @@ const { nodeLane } = require('../dist-electron/engineer/lanes/node.js');
     assert.equal(result.test.status, 'passed', result.test.output);
     assert.equal(await fs.readFile(path.join(root, 'src/index.js'), 'utf8'), 'uncommitted\n');
 
+    // When Docker cannot run a container at all (the renderer lane's sandbox), that is an error, not a failed check to send back to the model.
+    await assert.rejects(dockerSandbox.run(root, 'ensemble-no-such-image:missing', 'rw,size=16m', { script: 'true' }), /Docker could not run the check/);
+
+    // The macOS sandbox: checks run, and everything a check should not reach is refused.
+    const probe = path.join(os.homedir(), `.ensemble-sandbox-probe-${process.pid}`);
+    const outside = path.join(os.tmpdir(), `ensemble-sandbox-written-${process.pid}`);
+    await fs.writeFile(probe, 'private');
+    const project = await fs.mkdtemp(path.join(os.tmpdir(), 'ensemble-sandbox-project-'));
+    await fs.writeFile(path.join(project, 'package.json'), JSON.stringify({ scripts: { test: 'node check.js' } }));
+    await fs.writeFile(path.join(project, 'check.js'), "console.log('checked');\n");
+    try {
+      const checkIn = (script, sandbox = macSandbox) => sandbox.run(project, '', '', { script });
+      { const ran = await checkIn('npm test'); assert.deepEqual([ran.status, ran.output.trim()], ['passed', 'checked'], ran.output); }
+      assert.equal((await checkIn('echo hi > out.txt && cat out.txt')).output.trim(), 'hi');
+      assert.equal((await checkIn('npm run nothing-named-this')).status, 'failed');
+      const refused = async (script) => { const result = await checkIn(script); assert.equal(result.status, 'failed', `${script}: ${result.output}`); };
+      await refused(`cat ${probe}`);
+      await refused(`ls ${os.homedir()}`);
+      await refused(`echo x > ${outside}`);
+      await refused(`node -e "require('net').connect(443, '1.1.1.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"`);
+      await assert.rejects(fs.access(outside));
+      // A check that never ends is stopped, and so is everything it started.
+      const stopped = await checkIn('sleep 30 & while true; do :; done', macSandboxWith(1500));
+      assert.deepEqual([stopped.status, stopped.exitCode, /Stopped after/.test(stopped.output)], ['failed', null, true]);
+    } finally { await fs.rm(probe, { force: true }); await fs.rm(project, { recursive: true, force: true }); }
+
     // A failing test fails the run, and a project with no build script simply has nothing to build.
     replacement = "module.exports = 'wrong';\n";
     const failed = await run(planned, 'Change old to new.', { model });
@@ -133,7 +160,7 @@ const { nodeLane } = require('../dist-electron/engineer/lanes/node.js');
     await unsupported(async () => { await fs.writeFile(path.join(root, 'package.json'), pkg); git('rm', '-q', 'test/index.js'); await fs.mkdir(path.join(root, 'test'), { recursive: true }); await fs.symlink('../src/index.js', path.join(root, 'test/index.js')); git('add', '--all'); commit('symlink'); });
     await unsupported(async () => { git('rm', '-q', 'test/index.js', 'src/index.js'); commit('target gone'); });
     assert.equal(requests.length, 0);
-    console.log('Node lane and Docker checks passed');
+    console.log('Node lane and sandbox checks passed');
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

@@ -46,7 +46,7 @@ export function nodeLane(tracked: string[]): Lane {
   const tests = first(tracked.filter((file) => test.test(file)), /\/index\./).slice(0, MAX_TESTS);
   return {
     targets,
-    disclosure: (target) => `The brief, the committed target (${target})${tests.length ? `, tests (${tests.join(', ')})` : ''} and package.json will be sent to local Ollama. The project's lint, typecheck, build and test scripts will execute in Docker.`,
+    disclosure: (target) => `The brief, the committed target (${target})${tests.length ? `, tests (${tests.join(', ')})` : ''} and package.json will be sent to local Ollama. The project's lint, typecheck, build and test scripts will run on this Mac inside the macOS sandbox: no network, writing only to a temporary folder, and unable to read your other files.`,
     unsupported: 'Unsupported project: the Engineer needs a committed Node project with no dependencies, a test script in package.json, a source file directly inside src, and at most 200 text files.',
     async snapshotFiles(root, commit) {
       const now = await committedNames(root, commit);
@@ -58,7 +58,7 @@ export function nodeLane(tracked: string[]): Lane {
       const pkg = JSON.parse(snapshot.files.get('package.json')!.toString('utf8'));
       if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg) || dependencyFields.some((key) => key in pkg) ||
           typeof pkg.scripts?.test !== 'string' || optionalScripts.some((name) => !['string', 'undefined'].includes(typeof pkg.scripts[name]))) throw new Error('Expected a dependency-free project with a test script.');
-      return 'node:26-bookworm-slim';
+      return 'the Node that runs Ensemble';
     },
     maxSource: 128 * 1024,
     disclosed: (target) => [target, ...tests, 'package.json'],
@@ -105,7 +105,8 @@ export function nodeLane(tracked: string[]): Lane {
       if (edited === original) throw new Error('Model proposed no change.');
       return edited;
     },
-    tmpfs: 'rw,noexec,nosuid,size=64m,mode=1777',
+    checks: 'mac-sandbox',
+    tmpfs: '',
     // Every script parses, then the project's own linter and typechecker when it names them. These fail faster and say more than a test does.
     lint: {
       script: `for file in "$@"; do if [ -f "$file" ]; then node --check "$file" || exit 1; fi; done; for name in lint typecheck; do if ${defined('"$name"')}; then npm run --silent "$name" || exit 1; fi; done`,

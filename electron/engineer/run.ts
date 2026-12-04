@@ -6,7 +6,7 @@ import { committedFile, git } from '../git';
 import { askLocalModel, secret, type LocalModel } from '../local-model';
 import { rendererLane } from './lanes/renderer';
 import { committedNames, nodeLane } from './lanes/node';
-import { dockerSandbox, notRun, type Check, type Sandbox, type Step } from './sandbox';
+import { dockerSandbox, macSandbox, notRun, type Check, type Sandbox, type Step } from './sandbox';
 
 export type Snapshot = { root: string; commit: string; files: Map<string, Buffer> };
 /** What a lane asks the model: `input` is sent as one JSON user message. */
@@ -35,6 +35,8 @@ export type Lane = {
   request(brief: string, texts: string[], files: string[], failure?: Failure): LaneRequest | Promise<LaneRequest>;
   /** Turn the model reply into the full replacement, or throw. */
   applyEdit(source: string, reply: unknown, target: string): string | Promise<string>;
+  /** Where the checks run: confined by the macOS sandbox, or in a Docker container with the image `verify` names. */
+  checks: 'mac-sandbox' | 'container';
   tmpfs: string;
   /** Static checks that run before the build: syntax, and a linter or typechecker where the lane has one. */
   lint?: Step;
@@ -106,7 +108,7 @@ export async function plan(folder: string, target: unknown, trustedRoot: string)
 
 /** Propose and check one replacement against committed HEAD in a disposable snapshot. Never modifies the project. */
 export async function run({ folder, target, lane }: Plan, brief: string, dependencies: Partial<Dependencies> = {}): Promise<EngineerResult> {
-  const { sandbox, model }: Dependencies = { sandbox: dockerSandbox, model: askLocalModel, ...dependencies };
+  const { sandbox, model }: Dependencies = { sandbox: lane.checks === 'mac-sandbox' ? macSandbox : dockerSandbox, model: askLocalModel, ...dependencies };
   if (typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 16000) throw new Error('Invalid brief.');
   if (!lane.targets.includes(target)) throw new Error('Invalid target.');
   if (secret.test(brief)) throw new Error('Apparent secret detected; no model request was made.');

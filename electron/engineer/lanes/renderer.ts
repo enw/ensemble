@@ -63,6 +63,7 @@ export const rendererLane: Lane = {
     if (!(await sandbox.hasImage(image))) throw new Error('Renderer image unavailable. Prepare it with: npm run prepare:renderer');
     return image;
   },
+  checks: 'container',
   maxSource: 48 * 1024,
   disclosed: (target) => [target],
   request: (brief, [source], _files, failure) => ({

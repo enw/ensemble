@@ -49,12 +49,12 @@ The walking skeleton is built and the prototype has moved past it. [README.md](R
 | Intended | Today |
 |---|---|
 | PM clarifies scope in chat and writes a brief | **Working.** A local model asks one targeted question or drafts a brief, and revises it as you talk. |
-| Suggested next steps | **Working.** The PM writes three possible next messages with every reply, shown above the message box. When there is no reply to go on, the window offers three of its own. The local model's suggestions are uneven. |
-| Every project works in a git-tracked folder | **Working.** A project needs a folder before the PM will talk. An empty folder gets a starter project and a first commit; untracked files get a first commit. |
+| Suggested next steps | **Working.** Three always sit above the message box. A new project starts from a one-line seed (a hello world or a small website). After a question they are the PM's three replies. Once there is a brief, the first is the next step for it: open, implement, apply, then the next change. The local model's suggestions are uneven. |
+| Every project works in a git-tracked folder | **Working.** A project needs a folder before the PM will talk. An empty folder gets a starter project that prints and serves a page, and a first commit; untracked files get a first commit. |
 | PM reads the repo before asking | **Partly.** With your consent the PM is given the folder's committed file names, the lines matching your request, and an outline of what the matching files define. It does not read whole files, and it cannot go looking for more. |
 | Brief says what changes, what stays the same, and how we'll know | **Working.** Every revision is kept and listed under its project. |
 | **Approve & build** tied to a revision | **Partly.** There is no approval of a brief as such; a native confirmation before each Engineer run names the folder, file and brief. |
-| One full-stack Engineer | **Narrow experiment.** It proposes a one-file change for a dependency-free Node project of any size up to 200 files, or for Ensemble itself, checks it offline in containers (lint, build, test), tries again up to three times when a check fails, and applies it only after a second confirmation. |
+| One full-stack Engineer | **Narrow experiment.** It proposes a one-file change for a dependency-free Node project of any size up to 200 files, or for Ensemble itself, checks it offline in the macOS sandbox (lint, build, test; Ensemble's own checkout still uses Docker), tries again up to three times when a check fails, and applies it only after a second confirmation. |
 | Changes land somewhere safe to review | **Working, differently.** The Engineer works from committed HEAD and shows a diff; Apply writes one unstaged file and refuses if the project has moved. |
 | Status, stop, and a PM-written handoff | **Not yet.** Results show what ran and whether it passed, but a run cannot be stopped and the PM does not report on it. |
 | Local history survives reopening the app | **Working.** Each project's conversation, briefs and folder are saved locally. Engineer results are not. |

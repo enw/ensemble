@@ -42,7 +42,7 @@ const { execFileSync } = require('node:child_process');
     assert.ok(options.detail.includes('Brief:\nchange\n'));
     assert.ok(options.detail.includes(path.basename(folder)));
     assert.match(options.detail, /brief.*committed target \(src\/index\.js\).*sent to local Ollama/i);
-    assert.match(options.detail, /build and test scripts will execute in Docker/i);
+    assert.match(options.detail, /lint, typecheck, build and test scripts will run on this Mac inside the macOS sandbox/i);
     assert.equal((await app.evaluate(() => globalThis.calls)).length, 0);
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = () => new Promise((resolve) => { globalThis.confirm = resolve; });

@@ -4,7 +4,7 @@
 
 **Settle the scope before code gets written.** Ensemble is a local desktop workspace where you talk a rough idea through with a PM, get back a short brief you can read in one glance, and optionally hand that brief to an Engineer that proposes, checks and applies a one-file change.
 
-Everything runs on your machine: a local Ollama model, local Docker, local files. There are no accounts, no API keys and no remote calls. Other agents on your machine can operate Ensemble over MCP, but only if you switch that on.
+Everything runs on your machine: a local Ollama model, local files and, for Ensemble's own checkout only, local Docker. There are no accounts, no API keys and no remote calls. Other agents on your machine can operate Ensemble over MCP, but only if you switch that on.
 
 ![Ensemble with a project open: Navigation on the left, the project's chat in the centre, and a brief in Workspace on the right](assets/screenshot.png)
 
@@ -83,7 +83,13 @@ Deleting a brief keeps the conversation that led to it; only briefs the PM wrote
 
 Messages render Markdown: headings, lists, quotes, code and tables. Links are shown but cannot be followed, and markup in a message is displayed as text, never run.
 
-**Suggested next steps.** Three suggestions always sit above the message box. After the PM replies, they are three short messages the PM wrote along with that reply: possible answers to its question, or ways to adjust its brief. Selecting one puts it in the message box for you to edit and send; taking one sends nothing by itself. The PM is a small local model, so its suggestions vary in quality. When there is no PM reply to go on (a new project, while the PM is replying, after a failed reply, or in a sample project) the window fills in three of its own: ways to start or sharpen a request, or buttons such as opening the brief, choosing a folder or retrying. The PM's suggestions come back in the same reply as its question or brief, so no extra request is made and nothing more is sent to the model.
+**Suggested next steps.** Three suggestions always sit above the message box, so one line is enough to get going and there is always a proposed next move.
+
+- **Starting from one line.** A new project offers two seeds, **Make a hello world** and **Make a small website**. Each is a whole first request that fits the starter project Ensemble creates in an empty folder. Selecting one puts it in the message box; send it and the PM proposes a brief. A folder of existing code offers ways to begin a request instead.
+- **After a PM question**, they are three short replies the PM wrote along with it.
+- **Once there is a brief**, the first suggestion is the next step for that brief: **Open the brief**, then **Implement the brief**, then **Apply the tested change** (or **Try the Engineer again**), then **Describe another change**. The other two are the PM's ways to adjust the brief. Implementing and applying still stop at their own confirmation dialogs.
+
+Selecting a suggested message puts it in the message box for you to edit and send; taking one sends nothing by itself. The PM is a small local model, so its suggestions vary in quality. When there is no PM reply to go on (while the PM is replying, after a failed reply, or in a sample project) the window fills in its own. The PM's suggestions come back in the same reply as its question or brief, so no extra request is made and nothing more is sent to the model.
 
 **Steering.** The PM answers one request at a time, and you do not have to wait for it. Anything you send while it is replying is shown as queued. When the current reply arrives, everything queued goes to the PM together as one message, so it can change course. A message sent in one project while the PM is busy in another waits the same way. A queued message can be removed with its × until it is sent. A reply already under way is not interrupted.
 
@@ -104,7 +110,7 @@ When you choose a folder, Ensemble checks whether it has a git commit. If it doe
 
 | The folder | What setting up does |
 |---|---|
-| Is empty | Creates a small starter project (`package.json`, `src/index.js`, `test/index.js`), starts git, and makes the first commit. This is a shape the [Engineer](#the-engineer) can change straight away. |
+| Is empty | Creates a small starter project (`package.json`, `src/index.js`, `test/index.js`), starts git, and makes the first commit. The starter has something to print (`npm start`) and a web page to serve at `http://localhost:3000` (`npm run serve`), so a first request can be run afterwards. This is a shape the [Engineer](#the-engineer) can change straight away. |
 | Has files but no git history | Starts git and commits the files as they are, leaving out anything a `.gitignore` excludes. No file is changed. |
 | Has more than 500 files and no git history | Nothing. Ensemble asks you to commit it yourself, since it is probably missing a `.gitignore`. |
 
@@ -228,7 +234,7 @@ Open a brief the PM wrote, choose a folder, and select **Implement this**. After
 1. Takes a snapshot of the folder's **committed HEAD**. Uncommitted edits are ignored and your repository is not modified.
 2. Scans the brief and those files for anything that looks like a secret, and stops before any model request if it finds one.
 3. Sends the brief and the committed target files to the local model, which proposes a replacement for **one file**.
-4. Runs the build, then the tests if the build passed, in disposable Docker containers that are offline, non-root, read-only and resource-bounded. Images are never pulled.
+4. Runs the checks offline and confined. For a Node project that is the macOS sandbox on your Mac (see Lane 1); for Ensemble's own checkout it is disposable Docker containers that are non-root, read-only and resource-bounded, with images never pulled.
 5. Shows the results, a unified diff and the full proposed file in Workspace.
 
 Progress and results stay with their brief if you switch projects and come back, until the folder changes or you start fresh.
@@ -252,7 +258,7 @@ This is the lane an empty folder lands in, because the starter project Ensemble 
 | How it edits | A target of 80 lines or fewer is rewritten whole. A longer one is parsed, and the model replaces up to three of its functions, classes, constants or its `module.exports`; everything else in the file is kept byte for byte. |
 | Attempts | Up to three. When a check fails, or a reply cannot be used, the model is shown its attempt, what went wrong and what the check printed, and tries again. Workspace shows the last attempt and how many it took. |
 | Sent to the model | The brief, the target file, up to two test files directly inside `test/` or `tests/`, and `package.json` |
-| Needs | A running Docker daemon and the already-present `node:26-bookworm-slim` image |
+| Runs in | The macOS sandbox (`sandbox-exec`), using the Node that runs Ensemble: nothing to install, and no Docker. A check cannot use the network, can write only inside its own temporary copy of the project, cannot read the contents of your home folder, `/Volumes` or other temporary files, and is stopped after 60 seconds. This is weaker than a container: there is no memory limit and no separate user, and the system and Node installation stay readable. `npm` inside it runs only a script from `package.json`, so a project's scripts cannot install anything. |
 
 The Engineer replaces one existing file. It cannot yet add a file, change a test, or edit a file outside `src/`. Because a project here has no dependencies, ESLint and TypeScript are not available to it: the lint step is a syntax check unless the project brings its own `lint` or `typecheck` script. When a folder does not fit, **Implement this** is disabled and Workspace says why.
 
@@ -320,7 +326,7 @@ npm run test:renderer-lane  # the Ensemble lane against real Docker
 
 - No test contacts Ollama, needs credentials or uses private data. Model replies are substituted in-process.
 - Every Electron test runs with its own temporary user data directory, so tests never read or overwrite your saved projects.
-- `test:engineer` needs the local Docker daemon and the `node:26-bookworm-slim` image.
+- `test:engineer` needs no Docker: the Node lane's checks run in the macOS sandbox. Only `test:renderer-lane` needs the Docker daemon.
 - `test:renderer-lane` reads committed HEAD, so commit first, and needs the prepared image.
 
 Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code layout, the invariants that must not be relaxed, and the traps.
@@ -334,7 +340,7 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md) for the code l
 | **Implement this** is disabled | The project has no folder yet. |
 | No **Implement this** at all | The open brief is a scripted sample. Only briefs written by the local PM can be implemented. |
 | **Implement this** is disabled and Workspace says the Engineer cannot work in this folder | The folder's last commit has no source file directly inside `src/`. |
-| The run fails with a message instead of results | The folder fits neither lane, something in it looks like a secret, or Docker or the required image is missing. Images are never pulled for you. |
+| The run fails with a message instead of results | The folder fits neither lane, something in it looks like a secret, or, for Ensemble's own checkout, Docker or the required image is missing. Images are never pulled for you. A stopped Docker is reported as such, not as a failed check. |
 | The Ensemble lane refuses to run | There are uncommitted changes to build configuration or tooling, or the check image is stale. Commit, then run `npm run prepare:renderer`. |
 | **Apply change** is refused | The project changed since the run. Review it and run the Engineer again. |
 | An applied change is not visible | The app does not hot reload. Run `npm start` again. |
