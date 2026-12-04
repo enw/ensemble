@@ -31,10 +31,10 @@ const path = require('node:path');
     // Three suggested next steps sit above the message box; taking one starts the message and sends nothing.
     const next = page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button');
     // A project that talks to the PM needs a folder first, so that is the first suggestion and nothing can be sent yet.
-    assert.deepEqual(await next.allTextContents(), ['Choose a folder', 'Add something new', 'Change how something works']);
+    assert.deepEqual(await next.allTextContents(), ['Choose a folder', 'Make a hello world', 'Make a small website']);
     assert.equal(await page.getByRole('button', { name: 'Send message' }).isDisabled(), true);
     await next.nth(1).click();
-    assert.equal(await message.inputValue(), 'I want to add ');
+    assert.equal(await message.inputValue(), 'Make this a hello-world program: npm start prints Hello, world!');
     assert.equal(await message.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.getByLabel('Conversation messages').locator('.message').count(), 0);
     await message.fill('Live draft');

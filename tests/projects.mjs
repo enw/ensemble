@@ -132,21 +132,39 @@ assert.equal(projectDetail(start, [], 'nope'), undefined);
 // There are always three suggested next steps, and they follow the conversation: starting, clarifying, then acting on the brief.
 const labels = (found) => suggestions(found).map((suggestion) => suggestion.label);
 const live = (state) => project(state, 'live');
-assert.deepEqual(suggestions(live(start)).map((suggestion) => suggestion.draft), ['I want to add ', 'There is a bug: ', 'I want to change how ']);
+// A project Ensemble has just started offers seeds: whole first requests. A folder of existing code offers ways to begin a sentence.
+assert.deepEqual(labels(live(start)), ['Make a hello world', 'Make a small website', 'Add something new']);
+assert.equal(suggestions(live(start))[0].draft, 'Make this a hello-world program: npm start prints Hello, world!');
+const existing = after(start, { kind: 'setFolder', id: 'live', folder: { name: 'app', path: '/tmp/app', targets: ['src/index.js', 'src/cart.js'] } });
+assert.deepEqual(suggestions(live(existing)).map((suggestion) => suggestion.draft), ['I want to add ', 'There is a bug: ', 'I want to change how ']);
+assert.deepEqual(labels(project(start, 'bookmarks')), ['Add something new', 'Report a bug', 'Change how something works']);
 const asked = after(start, { kind: 'say', id: 'live', text: 'Sort things' });
 assert.deepEqual(labels(live(asked)), ['Give an example', 'Say what must not change', 'Ask for the brief']);
 assert.deepEqual(labels(live(after(asked, { kind: 'replied', id: 'live', reply: { kind: 'question', text: 'Which things?' } }))), labels(live(asked)));
 const briefed = after(asked, { kind: 'replied', id: 'live', reply: { kind: 'brief', text: 'Drafted.', title: 'Sort', changes: 'Add sorting', staysSame: 'Search', checks: 'Both orders' } });
 assert.deepEqual(suggestions(live(briefed)), [{ label: 'Open the brief', command: 'brief.open:brief-1' }, { label: 'Tighten the checks', draft: 'Make the checks more specific: ' }, { label: 'Narrow the scope', draft: 'Narrow the scope: leave out ' }]);
 // Without a folder the first suggestion is to choose one, whatever else has happened.
-assert.deepEqual(suggestions(live(fresh)).map((suggestion) => suggestion.label), ['Choose a folder', 'Add something new', 'Change how something works']);
+assert.deepEqual(labels(live(fresh)), ['Choose a folder', 'Make a hello world', 'Make a small website']);
+assert.deepEqual(labels(live(after(briefed, { kind: 'setFolder', id: 'live', folder: undefined }))), ['Choose a folder', 'Add something new', 'Change how something works']);
 const settled = after(briefed, { kind: 'openBrief', id: 'live', briefId: 'brief-1' });
-assert.deepEqual(labels(live(settled)), ['Describe another change', 'Tighten the checks', 'Narrow the scope']);
+// With the brief open, the first suggestion is the next step for it: implement, then apply what passed, then move on.
+const stepFor = (engineerRun, state = settled) => suggestions(live(state), engineerRun)[0];
+assert.deepEqual(suggestions(live(settled)), [{ label: 'Implement the brief', command: 'engineer.implement' }, { label: 'Tighten the checks', draft: 'Make the checks more specific: ' }, { label: 'Narrow the scope', draft: 'Narrow the scope: leave out ' }]);
+const ran = { projectId: 'live', briefId: 'brief-1', result: { commit: 'abc', diff: '+x', build: { status: 'passed' }, test: { status: 'passed' }, applyToken: 'token' } };
+assert.deepEqual(stepFor(ran), { label: 'Apply the tested change', command: 'engineer.apply' });
+assert.deepEqual(stepFor({ ...ran, result: { ...ran.result, applyToken: undefined } }), { label: 'Try the Engineer again', command: 'engineer.implement' });
+assert.deepEqual(stepFor({ projectId: 'live', briefId: 'brief-1', error: 'No Docker' }), { label: 'Try the Engineer again', command: 'engineer.implement' });
+for (const engineerRun of [{ ...ran, busy: true }, { ...ran, applied: true }]) assert.equal(stepFor(engineerRun).label, 'Describe another change');
+// A folder the Engineer cannot work in has nothing to implement.
+assert.equal(stepFor(undefined, after(settled, { kind: 'setFolder', id: 'live', folder: { name: 'app', path: '/tmp/app', targets: [] } }, { kind: 'openBrief', id: 'live', briefId: 'brief-1' })).label, 'Describe another change');
 assert.deepEqual(suggestions(live(after(asked, { kind: 'failed', id: 'live' }))).map((suggestion) => suggestion.command), ['message.retry', 'project.fresh', 'folder.choose']);
 // After a PM reply the three suggestions are the PM's own, each a whole message to send; they are saved with the reply.
 const pmWrote = ['Sort by title', 'Sort by date', 'Keep it as it is'];
 const suggested = after(asked, { kind: 'replied', id: 'live', reply: { kind: 'question', text: 'Which order?', suggestions: pmWrote } });
 assert.deepEqual(suggestions(live(suggested)), pmWrote.map((text) => ({ label: text, draft: text })));
+// With a brief, the next step comes first and the PM's first two follow.
+const briefedByPM = after(asked, { kind: 'replied', id: 'live', reply: { kind: 'brief', text: 'Drafted.', title: 'Sort', changes: 'Add sorting', staysSame: 'Search', checks: 'Both orders', suggestions: pmWrote } });
+assert.deepEqual(labels(live(briefedByPM)), ['Open the brief', 'Sort by title', 'Sort by date']);
 assert.deepEqual(live(restore(JSON.parse(JSON.stringify(snapshot(suggested))))).messages[1].suggestions, pmWrote);
 // Once you answer, the PM's suggestions for the earlier reply no longer apply.
 assert.deepEqual(labels(live(after(suggested, { kind: 'say', id: 'live', text: 'By title' }))), labels(live(asked)));

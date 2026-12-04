@@ -26,6 +26,9 @@ const { targets } = require('../dist-electron/engineer/run.js');
     assert.deepEqual(await targets(empty, path.join(__dirname, '..')), ['src/index.js']);
     // The starter's own checks pass as written.
     for (const script of ['build', 'test']) execFileSync('npm', ['run', '--silent', script], { cwd: empty, stdio: 'ignore' });
+    // It can be run from the start: something to print, and a page it would serve.
+    assert.equal(execFileSync('npm', ['start', '--silent'], { cwd: empty, encoding: 'utf8' }), 'Hello\n');
+    assert.match(require(path.join(empty, 'src/index.js')).page(), /<h1>Hello<\/h1>/);
 
     // Files without a history are committed as they are, leaving out what a .gitignore excludes; none are changed.
     const untracked = make('existing');

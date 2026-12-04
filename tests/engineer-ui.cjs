@@ -27,7 +27,10 @@ const path = require('node:path');
     await page.getByRole('button', { name: 'Send message' }).click();
     await page.getByRole('button', { name: 'Open brief' }).click();
     const run = page.getByRole('button', { name: 'Implement this' });
-    await run.click();
+    // With the brief open, the first suggested next step is to implement it, and taking it starts the same run as the button.
+    const step = page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button').first();
+    assert.equal(await step.textContent(), 'Implement the brief');
+    await step.click();
     await page.getByText('Building candidate…').waitFor();
     // The run starts a moment after the window shows it, once the folder's committed files have been listed.
     for (let i = 0; i < 100 && !(await app.evaluate(() => globalThis.engineerArgs)); i++) await page.waitForTimeout(50);
@@ -35,6 +38,7 @@ const path = require('node:path');
     assert.equal(args[0], folder); assert.match(args[1], /Add a button/);
     await finish({ commit: 'abc', replacement: 'proposed code', diff: 'synthetic diff', attempts: 2, lint: { status: 'passed', exitCode: 0, output: 'lint output' }, build: { status: 'failed', exitCode: 1, output: 'build output' }, test: { status: 'not_run', exitCode: null, output: '' } });
     await page.getByText('Build failed', { exact: true }).waitFor();
+    assert.equal(await step.textContent(), 'Try the Engineer again');
     await page.getByText('The Engineer took 2 attempts').waitFor();
     await page.getByRole('heading', { name: 'Lint: passed' }).waitFor();
     await page.getByText('proposed code', { exact: true }).waitFor();
@@ -89,6 +93,7 @@ const path = require('node:path');
     await page.getByText(selfRoot, { exact: true }).waitFor();
     await run.click();
     await page.getByRole('button', { name: 'Apply change' }).waitFor();
+    assert.equal(await step.textContent(), 'Apply the tested change');
     await page.getByLabel('Target file').selectOption('src/WorkspacePanel.tsx');
     assert.equal(await page.getByRole('button', { name: 'Apply change' }).count(), 0);
     assert.equal(await page.getByText('Build and test passed').count(), 0);

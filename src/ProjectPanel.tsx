@@ -3,6 +3,7 @@ import { ArrowUp, X } from "lucide-react";
 import { useCommands, type Command, type Reversal } from "./commands";
 import { Markdown } from "./Markdown";
 import { needsFolder, type Project } from "./projects";
+import type { Run } from "./activity";
 import { suggestions, withSuggestion } from "./suggestions";
 
 /** One project's conversation with the PM: its folder bar, messages, queued messages and composer. */
@@ -17,6 +18,7 @@ export function ProjectPanel({
   onClearFolder,
   onUnqueue,
   pmBusy,
+  engineerRun,
 }: {
   project: Project;
   onDraftChange: (draft: string) => void;
@@ -29,6 +31,8 @@ export function ProjectPanel({
   onUnqueue: (index: number) => void;
   /** The local PM answers one request at a time, across every project. */
   pmBusy: boolean;
+  /** The Engineer's progress on the open brief, which decides the first suggested next step. */
+  engineerRun?: Run;
 }) {
   const timeline = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -37,7 +41,7 @@ export function ProjectPanel({
   }, [project.id, project.messages.length, project.queued?.length]);
 
   const input = useRef<HTMLTextAreaElement>(null);
-  const next = suggestions(project);
+  const next = suggestions(project, engineerRun);
   /** A suggestion's words go into the message box for the user to finish and send; nothing is sent by taking one. */
   function suggest(text: string) {
     onDraftChange(withSuggestion(project.draft, text));

@@ -102,7 +102,7 @@ export function WorkspacePanel({ brief, briefs = [], onOpenBrief, onShowBriefs, 
         {state.error && <p role="alert">{state.result ? "Apply failed" : "Engineer failed"}: {state.error}</p>}
         {state.result && <>
           <p role="status">{state.result.lint?.status === "failed" ? "Lint failed" : state.result.build.status === "failed" ? "Build failed" : state.result.test.status === "failed" ? "Test failed" : state.result.build.status === "passed" && state.result.test.status === "passed" ? "Build and test passed" : "Checks incomplete"}</p>
-          <p>Base commit: {state.result.commit}. {state.applied ? `Change applied to ${targetPath}; nothing was staged or committed. Restart the app to see changes.` : "Original project files were not modified."}</p>
+          <p>Base commit: {state.result.commit}. {state.applied ? `Change applied to ${targetPath}; nothing was staged or committed. Run the project to see the change.` : "Original project files were not modified."}</p>
           {state.result.applyToken && !state.applied && <button type="button" className="btn primary" disabled={state.busy} onClick={() => run("engineer.apply")}>Apply change</button>}
           {(state.result.attempts ?? 1) > 1 && <p>The Engineer took {state.result.attempts} attempts: each failed check was sent back to the model. This is the last one that could be checked.</p>}
           {state.result.lint && <><h4>Lint: {state.result.lint.status}</h4><pre>{state.result.lint.output}</pre></>}

@@ -209,6 +209,7 @@ function App({ saved }: { saved: SavedState }) {
           <ProjectPanel
             project={open}
             pmBusy={projects.some((project) => project.busy)}
+            engineerRun={runs.find((run) => run.projectId === open.id && run.briefId === shownBrief?.id)}
             onDraftChange={(draft) => { dispatch({ kind: "draft", id: open.id, draft }); }}
             onSend={send}
             onRetry={() => void askPM(open.id)}

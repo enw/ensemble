@@ -34,13 +34,45 @@ export async function setupNeeded(folder: string): Promise<Setup | undefined> {
   return files === 0 ? { kind: 'empty' } : { kind: 'untracked', files };
 }
 
+/** Something to print and a page to serve, so a first request ("make a hello world", "make a website") is one small change that can be run. */
+const starterSource = `'use strict';
+
+const http = require('node:http');
+
+// The starting point. Describe a change to the PM and the Engineer will rewrite this file.
+
+/** What \`npm start\` prints. */
+function main() {
+  return 'Hello';
+}
+
+/** The web page \`npm run serve\` shows at http://localhost:3000. */
+function page() {
+  return '<!doctype html>\\n<title>Hello</title>\\n<h1>Hello</h1>\\n';
+}
+
+// Runs only when this file is started directly, so the test can load it without printing or serving anything.
+if (require.main === module) {
+  if (process.argv[2] === 'serve') {
+    http.createServer((request, response) => {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(page());
+    }).listen(3000, '127.0.0.1', () => console.log('Serving http://localhost:3000'));
+  } else {
+    console.log(main());
+  }
+}
+
+module.exports = { main, page };
+`;
+
 /** The starter project for an empty folder: the smallest shape the Engineer can change and check. */
 export function starter(folderName: string): Record<string, string> {
   const name = folderName.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'project';
   return {
-    'package.json': `${JSON.stringify({ name, version: '0.1.0', private: true, scripts: { build: 'node --check src/index.js', test: 'node test/index.js' } }, null, 2)}\n`,
-    'src/index.js': "'use strict';\n\n// The starting point. Describe a change to the PM and the Engineer will rewrite this file.\nfunction main() {\n  return 'Hello';\n}\n\nmodule.exports = { main };\n",
-    'test/index.js': "'use strict';\n\n// Checks only that the project loads, so the first change is free to reshape it.\nconst assert = require('node:assert');\n\nassert.equal(typeof require('../src/index.js'), 'object');\n",
+    'package.json': `${JSON.stringify({ name, version: '0.1.0', private: true, scripts: { start: 'node src/index.js', serve: 'node src/index.js serve', build: 'node --check src/index.js', test: 'node test/index.js' } }, null, 2)}\n`,
+    'src/index.js': starterSource,
+    'test/index.js': "'use strict';\n\n// Checks only that the project loads and that what it still offers returns text, so the first change is free to reshape it.\nconst assert = require('node:assert');\nconst project = require('../src/index.js');\n\nassert.equal(typeof project, 'object');\nfor (const name of ['main', 'page']) if (name in project) assert.equal(typeof project[name](), 'string');\n",
   };
 }
 

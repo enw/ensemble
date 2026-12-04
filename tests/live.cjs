@@ -49,10 +49,10 @@ for (const userReplies of [undefined, 'By title', [], ['a', 'b'], ['a', 'b', 'c'
     await page.getByRole('alert').waitFor();
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.getByText('Draft 2', { exact: true }).waitFor();
-    // The PM's three suggestions sit above the message box; taking one fills the box and sends nothing more.
+    // With a brief, the next step for it comes first and the PM's suggestions follow; taking one of those fills the box and sends nothing more.
     const suggested = page.getByRole('group', { name: 'Suggested next steps' }).getByRole('button');
-    assert.deepEqual(await suggested.allTextContents(), ['Sort by title', 'Sort by date', 'Keep it as it is']);
-    await suggested.nth(1).click();
+    assert.deepEqual(await suggested.allTextContents(), ['Open the brief', 'Sort by title', 'Sort by date']);
+    await suggested.nth(2).click();
     assert.equal(await page.getByLabel('Your message').inputValue(), 'Sort by date');
     await page.getByLabel('Your message').fill('');
     await page.getByRole('button', { name: 'Open brief' }).click();
